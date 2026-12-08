@@ -17,6 +17,9 @@ api.interceptors.request.use(
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+    if (config.data instanceof FormData) {
+      delete config.headers['Content-Type'];
+    }
     return config;
   },
   (error) => Promise.reject(error)
@@ -114,9 +117,9 @@ export const productService = {
     return res.data;
   },
 
-  // PUT /api/products/:id/
+  // PATCH /api/products/:id/
   updateProduct: async (id, productData) => {
-    const res = await api.put(`/products/${id}/`, productData);
+    const res = await api.patch(`/products/${id}/`, productData);
     return res.data;
   },
 

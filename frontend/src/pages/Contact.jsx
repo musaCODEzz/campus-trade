@@ -45,7 +45,7 @@ export default function Contact() {
           style={{
             fontSize: '2.4rem',
             fontWeight: '800',
-            color: '#ffffff',
+            color: 'var(--text-primary)',
             letterSpacing: '-0.5px',
             marginBottom: '6px',
           }}
@@ -61,14 +61,15 @@ export default function Contact() {
           <div
             className="alert alert-success py-3 px-3 mb-4"
             style={{
-              background: 'rgba(204, 255, 0, 0.08)',
-              border: '1px solid rgba(204, 255, 0, 0.25)',
+              background: 'rgba(22, 163, 74, 0.08)',
+              border: '1px solid rgba(22, 163, 74, 0.25)',
               color: 'var(--accent-lime)',
               fontSize: '0.92rem',
               borderRadius: '8px',
             }}
           >
-            ✅ Thank you! Your message has been sent to our campus team.
+            <i className="bi bi-check-circle-fill me-2"></i>
+            Thank you! Your message has been sent to our campus team.
           </div>
         )}
 
@@ -77,14 +78,15 @@ export default function Contact() {
           <div
             className="alert alert-danger py-2 px-3 mb-4"
             style={{
-              background: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid rgba(239, 68, 68, 0.3)',
-              color: '#f87171',
+              background: 'rgba(220, 38, 38, 0.08)',
+              border: '1px solid rgba(220, 38, 38, 0.3)',
+              color: '#b91c1c',
               fontSize: '0.88rem',
               borderRadius: '6px',
             }}
           >
-            ⚠️ {error}
+            <i className="bi bi-exclamation-triangle-fill me-2"></i>
+            {error}
           </div>
         )}
 
@@ -94,7 +96,7 @@ export default function Contact() {
           <div className="mb-3">
             <label
               style={{
-                color: '#777777',
+                color: 'var(--text-secondary)',
                 fontSize: '0.75rem',
                 fontWeight: '700',
                 letterSpacing: '1.5px',
@@ -119,7 +121,7 @@ export default function Contact() {
           <div className="mb-3">
             <label
               style={{
-                color: '#777777',
+                color: 'var(--text-secondary)',
                 fontSize: '0.75rem',
                 fontWeight: '700',
                 letterSpacing: '1.5px',
@@ -144,7 +146,7 @@ export default function Contact() {
           <div className="mb-4">
             <label
               style={{
-                color: '#777777',
+                color: 'var(--text-secondary)',
                 fontSize: '0.75rem',
                 fontWeight: '700',
                 letterSpacing: '1.5px',
@@ -175,7 +177,7 @@ export default function Contact() {
             {loading ? (
               <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
             ) : null}
-            {loading ? 'SENDING MESSAGE...' : 'SEND MESSAGE ↗'}
+            {loading ? 'SENDING MESSAGE...' : <>SEND MESSAGE <i className="bi bi-arrow-up-right ms-1"></i></>}
           </button>
         </form>
       </div>

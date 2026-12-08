@@ -7,6 +7,7 @@ import About from './pages/About';
 import Contact from './pages/Contact';
 import ProductList from './pages/ProductList';
 import AddProduct from './pages/AddProduct';
+import EditProduct from './pages/EditProduct';
 import ProductDetail from './pages/ProductDetail';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -27,6 +28,7 @@ function App() {
             <Route path="/contact" element={<Contact />} />
             <Route path="/products" element={<ProductList />} />
             <Route path="/products/add" element={<AddProduct />} />
+            <Route path="/products/:id/edit" element={<EditProduct />} />
             <Route path="/products/:id" element={<ProductDetail />} />
             <Route path="/login" element={<Login setUser={setUser} />} />
             <Route path="/register" element={<Register setUser={setUser} />} />

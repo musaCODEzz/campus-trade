@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import ProductCard from '../components/ProductCard';
 import { productService } from '../services/api';
+import { PRODUCT_CATEGORIES } from '../constants/productOptions';
 
 export default function ProductList() {
   const [products, setProducts] = useState([]);
@@ -17,15 +18,9 @@ export default function ProductList() {
   const [hasNext, setHasNext] = useState(false);
   const [hasPrev, setHasPrev] = useState(false);
 
-  // Exact categories matching your screenshot
   const categories = [
-    { code: '', label: 'All Items' },
-    { code: 'textbooks', label: '📚 Textbooks & Notes' },
-    { code: 'electronics', label: '💻 Laptops & Electronics' },
-    { code: 'hostel', label: '🛋️ Hostel & Furnishings' },
-    { code: 'appliances', label: '🍳 Kitchen & Appliances' },
-    { code: 'fashion', label: '👟 Fashion & Wearables' },
-    { code: 'other', label: '📦 Other Items' },
+    { code: '', label: 'All Items', icon: 'bi-grid' },
+    ...PRODUCT_CATEGORIES,
   ];
 
   useEffect(() => {
@@ -67,7 +62,7 @@ export default function ProductList() {
       {/* ─── Header & Search Bar Row ─── */}
       <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
         <div>
-          <h1 style={{ fontSize: '2.8rem', fontWeight: '800', letterSpacing: '-1px', marginBottom: '8px', color: '#ffffff' }}>
+          <h1 style={{ fontSize: '2.8rem', fontWeight: '800', letterSpacing: '-1px', marginBottom: '8px', color: 'var(--text-primary)' }}>
             Campus Marketplace<span style={{ color: 'var(--accent-lime)' }}>.</span>
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '1.05rem', marginBottom: 0 }}>
@@ -99,6 +94,7 @@ export default function ProductList() {
             onClick={() => handleCategoryClick(cat.code)}
             className={`category-pill ${selectedCategory === cat.code ? 'active' : ''}`}
           >
+            <i className={`bi ${cat.icon}`}></i>
             {cat.label}
           </button>
         ))}
@@ -136,7 +132,7 @@ export default function ProductList() {
               className="btn-outline-custom"
               style={{ opacity: hasPrev ? 1 : 0.4 }}
             >
-              ← PREVIOUS
+              <i className="bi bi-arrow-left me-1"></i> PREVIOUS
             </button>
 
             <span className="text-secondary small">Page {page}</span>
@@ -147,14 +143,16 @@ export default function ProductList() {
               className="btn-outline-custom"
               style={{ opacity: hasNext ? 1 : 0.4 }}
             >
-              NEXT →
+              NEXT <i className="bi bi-arrow-right ms-1"></i>
             </button>
           </div>
         </>
       ) : (
         <div className="text-center py-5 my-4 border border-secondary border-opacity-25 rounded-3 p-5">
-          <div className="display-1 mb-3">📦</div>
-          <h3 className="h4 text-white mb-2">No items found</h3>
+          <div className="display-1 mb-3" style={{ color: 'var(--text-secondary)' }}>
+            <i className="bi bi-box-seam"></i>
+          </div>
+          <h3 className="h4 mb-2" style={{ color: 'var(--text-primary)' }}>No items found</h3>
           <p className="text-secondary mb-4">
             {searchQuery
               ? `No products matched your search "${searchQuery}". Try another keyword.`
