@@ -1,16 +1,24 @@
 from rest_framework import serializers
-from .models import Product
+from .models import Product, ProductImage
+
+
+class ProductImageSerializer(serializers.ModelSerializer):
+    """
+    Serializes uploaded product images with their full URL.
+    """
+    class Meta:
+        model = ProductImage
+        fields = ['id', 'image', 'uploaded_at']
 
 
 class ProductSerializer(serializers.ModelSerializer):
     """
     Translates Product model instances into JSON and back.
-    ModelSerializer automatically creates fields based on the model.
+    Includes all uploaded images for each product.
     """
-    # Show the seller's username instead of their ID number
     seller = serializers.ReadOnlyField(source='seller.username')
-    # Also expose the seller's email so the buyer can contact them directly
     seller_email = serializers.ReadOnlyField(source='seller.email')
+    images = ProductImageSerializer(many=True, read_only=True)
 
     class Meta:
         model = Product
@@ -25,5 +33,6 @@ class ProductSerializer(serializers.ModelSerializer):
             'seller_email',
             'is_sold',
             'created_at',
+            'images',
         ]
-        read_only_fields = ['id', 'seller', 'seller_email', 'is_sold', 'created_at']
+        read_only_fields = ['id', 'seller', 'seller_email', 'created_at']
