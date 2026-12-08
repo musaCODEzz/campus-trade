@@ -1,7 +1,7 @@
 import axios from 'axios';
 
-// 1. The Central Base URL for our Django REST API
-const API_BASE_URL = 'http://localhost:8000/api';
+// 1. The Central Base URL for our Django REST API (uses VITE_API_URL in production)
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api').replace(/\/$/, '');
 
 const api = axios.create({
   baseURL: API_BASE_URL,
