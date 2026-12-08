@@ -9,6 +9,7 @@ import ProductList from './pages/ProductList';
 import AddProduct from './pages/AddProduct';
 import EditProduct from './pages/EditProduct';
 import ProductDetail from './pages/ProductDetail';
+import AdminDashboard from './pages/AdminDashboard';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import { authService } from './services/api';
@@ -30,6 +31,7 @@ function App() {
             <Route path="/products/add" element={<AddProduct />} />
             <Route path="/products/:id/edit" element={<EditProduct />} />
             <Route path="/products/:id" element={<ProductDetail />} />
+            <Route path="/admin" element={<AdminDashboard />} />
             <Route path="/login" element={<Login setUser={setUser} />} />
             <Route path="/register" element={<Register setUser={setUser} />} />
           </Routes>
