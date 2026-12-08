@@ -70,3 +70,19 @@ class ProductImagesAndPermissionsTests(APITestCase):
                 # 4. Seller can delete product
                 del_res = self.client.delete(f'/api/products/{product_id}/')
                 self.assertEqual(del_res.status_code, 204)
+
+    def test_rejects_zero_or_negative_price(self):
+        self.client.force_authenticate(user=self.seller)
+        for bad_price in ['0.00', '-500.00']:
+            res = self.client.post(
+                '/api/products/',
+                {
+                    'title': 'Invalid Price Item',
+                    'description': 'Should be rejected',
+                    'price': bad_price,
+                    'category': 'other',
+                    'condition': 'fair',
+                },
+            )
+            self.assertEqual(res.status_code, 400)
+            self.assertIn('price', res.data)

@@ -1,6 +1,7 @@
 import base64
 from datetime import datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 import requests
 from requests.auth import HTTPBasicAuth
 from django.conf import settings
@@ -50,7 +51,7 @@ def generate_password():
     """
     Step 2 of Daraja: Base64-encode Shortcode + Passkey + Timestamp (YYYYMMDDHHMMSS).
     """
-    timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
+    timestamp = datetime.now(ZoneInfo('Africa/Nairobi')).strftime('%Y%m%d%H%M%S')
     raw_string = f"{settings.MPESA_SHORTCODE}{settings.MPESA_PASSKEY}{timestamp}"
     password = base64.b64encode(raw_string.encode('utf-8')).decode('utf-8')
     return password, timestamp

@@ -36,3 +36,8 @@ class ProductSerializer(serializers.ModelSerializer):
             'images',
         ]
         read_only_fields = ['id', 'seller', 'seller_email', 'created_at']
+
+    def validate_price(self, value):
+        if value <= 0:
+            raise serializers.ValidationError('Price must be greater than Ksh 0.')
+        return value
