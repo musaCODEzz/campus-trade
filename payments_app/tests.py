@@ -1,3 +1,172 @@
-from django.test import TestCase
+from decimal import Decimal
+from unittest.mock import patch
+from django.contrib.auth.models import User
+from rest_framework.test import APITestCase
 
-# Create your tests here.
+from products_app.models import Product
+from .models import MpesaTransaction
+from .mpesa import format_kenyan_phone
+
+
+class MpesaIntegrationTests(APITestCase):
+    def setUp(self):
+        self.seller = User.objects.create_user(username='seller_mpesa', password='password123')
+        self.other = User.objects.create_user(username='other_student', password='password123')
+        self.product = Product.objects.create(
+            title='Casio Calculator',
+            description='Scientific calculator',
+            price=Decimal('1500.00'),
+            category='electronics',
+            condition='like_new',
+            seller=self.seller,
+        )
+
+    def test_phone_number_formatting_and_validation(self):
+        self.assertEqual(format_kenyan_phone('0712345678'), '254712345678')
+        self.assertEqual(format_kenyan_phone('0112345678'), '254112345678')
+        self.assertEqual(format_kenyan_phone('+254 712-345-678'), '254712345678')
+        self.assertEqual(format_kenyan_phone('712345678'), '254712345678')
+
+        with self.assertRaises(ValueError):
+            format_kenyan_phone('12345')
+        with self.assertRaises(ValueError):
+            format_kenyan_phone('254812345678')
+
+    def test_only_seller_can_trigger_stk_push(self):
+        self.client.force_authenticate(user=self.other)
+        res = self.client.post(
+            '/api/mpesa/stk-push/',
+            {'product_id': self.product.id, 'phone_number': '0712345678'},
+        )
+        self.assertEqual(res.status_code, 403)
+
+    @patch('payments_app.api_views.initiate_stk_push')
+    def test_stk_push_callback_paid_and_idempotency(self, mock_stk):
+        mock_stk.return_value = {
+            'MerchantRequestID': 'merch-123',
+            'CheckoutRequestID': 'ws_CO_TEST_PAID_01',
+            'ResponseCode': '0',
+            'CustomerMessage': 'Success. Request accepted for processing',
+        }
+
+        self.client.force_authenticate(user=self.seller)
+        res = self.client.post(
+            '/api/mpesa/stk-push/',
+            {'product_id': self.product.id, 'phone_number': '0712345678'},
+        )
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(res.data['checkout_request_id'], 'ws_CO_TEST_PAID_01')
+
+        # Safaricom callback succeeds with matching amount
+        self.client.force_authenticate(user=None)
+        cb_payload = {
+            'Body': {
+                'stkCallback': {
+                    'CheckoutRequestID': 'ws_CO_TEST_PAID_01',
+                    'ResultCode': 0,
+                    'ResultDesc': 'The service request is processed successfully.',
+                    'CallbackMetadata': {
+                        'Item': [
+                            {'Name': 'Amount', 'Value': 1500.0},
+                            {'Name': 'MpesaReceiptNumber', 'Value': 'UL8TEST999'},
+                        ]
+                    },
+                }
+            }
+        }
+        cb_res = self.client.post('/api/mpesa/callback/', cb_payload, format='json')
+        self.assertEqual(cb_res.status_code, 200)
+
+        txn = MpesaTransaction.objects.get(checkout_request_id='ws_CO_TEST_PAID_01')
+        self.product.refresh_from_db()
+        self.assertEqual(txn.status, 'PAID')
+        self.assertEqual(txn.mpesa_receipt_number, 'UL8TEST999')
+        self.assertTrue(self.product.is_sold)
+
+        # Duplicate retry callback does not overwrite receipt
+        dup_payload = {
+            'Body': {
+                'stkCallback': {
+                    'CheckoutRequestID': 'ws_CO_TEST_PAID_01',
+                    'ResultCode': 1032,
+                    'ResultDesc': 'Late duplicate retry',
+                }
+            }
+        }
+        dup_res = self.client.post('/api/mpesa/callback/', dup_payload, format='json')
+        self.assertEqual(dup_res.status_code, 200)
+        txn.refresh_from_db()
+        self.assertEqual(txn.status, 'PAID')
+        self.assertEqual(txn.mpesa_receipt_number, 'UL8TEST999')
+
+        # Status endpoint: seller allowed, other student blocked
+        self.client.force_authenticate(user=self.seller)
+        status_res = self.client.get('/api/mpesa/status/ws_CO_TEST_PAID_01/')
+        self.assertEqual(status_res.status_code, 200)
+        self.assertEqual(status_res.data['mpesa_receipt_number'], 'UL8TEST999')
+
+        self.client.force_authenticate(user=self.other)
+        blocked_res = self.client.get('/api/mpesa/status/ws_CO_TEST_PAID_01/')
+        self.assertEqual(blocked_res.status_code, 403)
+
+    def test_callback_rejects_underpaid_amount(self):
+        txn = MpesaTransaction.objects.create(
+            product=self.product,
+            seller=self.seller,
+            buyer_phone='254712345678',
+            amount=self.product.price,
+            checkout_request_id='ws_CO_TEST_UNDERPAID',
+            status='PENDING',
+        )
+        cb_res = self.client.post(
+            '/api/mpesa/callback/',
+            {
+                'Body': {
+                    'stkCallback': {
+                        'CheckoutRequestID': 'ws_CO_TEST_UNDERPAID',
+                        'ResultCode': 0,
+                        'ResultDesc': 'Processed',
+                        'CallbackMetadata': {
+                            'Item': [
+                                {'Name': 'Amount', 'Value': 1.0},
+                                {'Name': 'MpesaReceiptNumber', 'Value': 'FAKE123'},
+                            ]
+                        },
+                    }
+                }
+            },
+            format='json',
+        )
+        self.assertEqual(cb_res.status_code, 200)
+        txn.refresh_from_db()
+        self.product.refresh_from_db()
+        self.assertEqual(txn.status, 'FAILED')
+        self.assertIsNone(txn.mpesa_receipt_number)
+        self.assertFalse(self.product.is_sold)
+
+    def test_callback_handles_cancelled_payment(self):
+        txn = MpesaTransaction.objects.create(
+            product=self.product,
+            seller=self.seller,
+            buyer_phone='254712345678',
+            amount=self.product.price,
+            checkout_request_id='ws_CO_TEST_CANCELLED',
+            status='PENDING',
+        )
+        self.client.post(
+            '/api/mpesa/callback/',
+            {
+                'Body': {
+                    'stkCallback': {
+                        'CheckoutRequestID': 'ws_CO_TEST_CANCELLED',
+                        'ResultCode': 1032,
+                        'ResultDesc': 'Request cancelled by user',
+                    }
+                }
+            },
+            format='json',
+        )
+        txn.refresh_from_db()
+        self.product.refresh_from_db()
+        self.assertEqual(txn.status, 'FAILED')
+        self.assertFalse(self.product.is_sold)

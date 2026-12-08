@@ -1,3 +1,4 @@
+from decimal import Decimal, InvalidOperation
 from django.shortcuts import get_object_or_404
 from rest_framework import permissions, status
 from rest_framework.response import Response
@@ -112,14 +113,28 @@ class MpesaCallbackAPIView(APIView):
         if result_code == 0:
             items = stk_callback.get('CallbackMetadata', {}).get('Item', [])
             metadata = {item.get('Name'): item.get('Value') for item in items}
+            paid_amount = metadata.get('Amount')
+            expected_amount = Decimal(max(1, int(transaction.amount)))
 
-            transaction.status = 'PAID'
-            transaction.mpesa_receipt_number = metadata.get('MpesaReceiptNumber')
-            transaction.result_desc = result_desc
-            transaction.save()
+            try:
+                paid_decimal = Decimal(str(paid_amount)) if paid_amount is not None else None
+            except InvalidOperation:
+                paid_decimal = None
 
-            transaction.product.is_sold = True
-            transaction.product.save()
+            if paid_decimal is None or paid_decimal < expected_amount:
+                transaction.status = 'FAILED'
+                transaction.result_desc = (
+                    f'Amount mismatch: expected Ksh {expected_amount}, received {paid_amount}.'
+                )
+                transaction.save()
+            else:
+                transaction.status = 'PAID'
+                transaction.mpesa_receipt_number = metadata.get('MpesaReceiptNumber')
+                transaction.result_desc = result_desc
+                transaction.save()
+
+                transaction.product.is_sold = True
+                transaction.product.save()
         else:
             transaction.status = 'FAILED'
             transaction.result_desc = result_desc

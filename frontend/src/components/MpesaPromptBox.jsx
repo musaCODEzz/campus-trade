@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { mpesaService } from '../services/api';
 
 export default function MpesaPromptBox({ product, onPaymentSuccess }) {
@@ -8,6 +8,11 @@ export default function MpesaPromptBox({ product, onPaymentSuccess }) {
   const [paymentStatus, setPaymentStatus] = useState('IDLE'); // IDLE | PENDING | PAID | FAILED
   const [statusMessage, setStatusMessage] = useState('');
   const [receipt, setReceipt] = useState(null);
+  const onPaymentSuccessRef = useRef(onPaymentSuccess);
+
+  useEffect(() => {
+    onPaymentSuccessRef.current = onPaymentSuccess;
+  }, [onPaymentSuccess]);
 
   // Poll Django every 3 seconds while waiting for Safaricom callback
   useEffect(() => {
@@ -20,7 +25,7 @@ export default function MpesaPromptBox({ product, onPaymentSuccess }) {
           setPaymentStatus('PAID');
           setReceipt(data.mpesa_receipt_number);
           setStatusMessage(data.result_desc || 'Payment confirmed.');
-          onPaymentSuccess?.();
+          onPaymentSuccessRef.current?.();
         } else if (data.status === 'FAILED') {
           setPaymentStatus('FAILED');
           setStatusMessage(data.result_desc || 'Payment was cancelled or failed.');
@@ -31,7 +36,7 @@ export default function MpesaPromptBox({ product, onPaymentSuccess }) {
     }, 3000);
 
     return () => clearInterval(timerId);
-  }, [checkoutId, paymentStatus, onPaymentSuccess]);
+  }, [checkoutId, paymentStatus]);
 
   const handleSendPrompt = async (e) => {
     e.preventDefault();
