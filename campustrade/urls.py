@@ -10,6 +10,7 @@ urlpatterns = [
     path('products/', include('products_app.urls')),
     path('api/products/', include('products_app.api_urls')), 
     path('api/auth/', include('accounts_app.api_urls')), 
+    path('api/admin/', include('core_app.api_urls')),
     path('api-auth/', include('rest_framework.urls')),
     path('api/mpesa/', include('payments_app.api_urls')),
 ]
