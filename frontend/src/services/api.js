@@ -156,4 +156,26 @@ export const mpesaService = {
     return res.data;
   },
 };
+
+// ─── Admin Service (Staff Only) ───
+export const adminService = {
+  // GET /api/admin/dashboard/
+  getDashboard: async () => {
+    const res = await api.get('/admin/dashboard/');
+    return res.data;
+  },
+
+  // PATCH /api/admin/users/:id/toggle-active/
+  toggleUserActive: async (userId) => {
+    const res = await api.patch(`/admin/users/${userId}/toggle-active/`);
+    return res.data;
+  },
+
+  // DELETE /api/admin/messages/:id/
+  deleteMessage: async (messageId) => {
+    const res = await api.delete(`/admin/messages/${messageId}/`);
+    return res.data;
+  },
+};
+
 export default api;

@@ -109,8 +109,18 @@ export default function Navbar({ user, setUser }) {
                         className="px-3 py-2 mb-1"
                         style={{ borderBottom: '1px solid var(--border-color)' }}
                       >
-                        <div className="fw-semibold small" style={{ color: 'var(--text-primary)' }}>
-                          @{user.username}
+                        <div className="d-flex align-items-center justify-content-between gap-2">
+                          <span className="fw-semibold small" style={{ color: 'var(--text-primary)' }}>
+                            @{user.username}
+                          </span>
+                          {user.is_staff && (
+                            <span
+                              className="badge"
+                              style={{ backgroundColor: '#dcfce7', color: '#166534', fontSize: '0.68rem' }}
+                            >
+                              Admin
+                            </span>
+                          )}
                         </div>
                         {user.email && (
                           <div className="small text-truncate" style={{ color: 'var(--text-secondary)', fontSize: '0.78rem' }}>
@@ -118,6 +128,17 @@ export default function Navbar({ user, setUser }) {
                           </div>
                         )}
                       </div>
+
+                      {user.is_staff && (
+                        <Link
+                          to="/admin"
+                          className="nav-dropdown-item"
+                          onClick={closeMenus}
+                        >
+                          <i className="bi bi-speedometer2" style={{ color: 'var(--accent-lime)' }}></i>
+                          Admin Dashboard
+                        </Link>
+                      )}
 
                       <Link
                         to="/products/add"
