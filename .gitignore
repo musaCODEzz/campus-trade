@@ -28,3 +28,5 @@ media/
 # OS generated files
 .DS_Store
 Thumbs.db
+# Environment variables (never commit API secrets)
+.env

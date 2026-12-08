@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { productService, authService } from '../services/api';
 import { getCategoryLabel, getConditionLabel } from '../constants/productOptions';
+import MpesaPromptBox from '../components/MpesaPromptBox';
 
 export default function ProductDetail() {
   const { id } = useParams();
@@ -364,6 +365,10 @@ export default function ProductDetail() {
 
             {isOwner ? (
               <div className="d-flex flex-column gap-2">
+                <MpesaPromptBox
+               product={product}
+               onPaymentSuccess={() => setProduct((prev) => ({ ...prev, is_sold: true }))}
+             />
                 <Link
                   to={`/products/${product.id}/edit`}
                   className="btn-lime w-100 justify-content-center py-3"
