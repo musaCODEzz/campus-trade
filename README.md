@@ -1,327 +1,308 @@
-# 🎓 CampusTrade — Student-to-Student Campus Marketplace
+# CampusTrade — Student-to-Student Campus Marketplace
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Django Version](https://img.shields.io/badge/Django-6.1.3-092E20?logo=django&logoColor=white)](https://www.djangoproject.com/)
-[![React Version](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![DRF](https://img.shields.io/badge/DRF-REST_Framework-red?logo=django)](https://www.django-rest-framework.org/)
-[![Vite](https://img.shields.io/badge/Vite-Bundler-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)
-[![M-Pesa](https://img.shields.io/badge/Daraja-M--Pesa_STK_Push-00A859?logo=safaricom&logoColor=white)](https://developer.safaricom.co.ke/)
-[![Live Deployment](https://img.shields.io/badge/Render-Live_Production-46E3B7?logo=render&logoColor=white)](https://campus-trade-mtmj.onrender.com/)
+[![Django](https://img.shields.io/badge/Django-6.1.3-092E20?logo=django&logoColor=white)](https://www.djangoproject.com/)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![DRF](https://img.shields.io/badge/DRF-3.18.3-red?logo=django)](https://www.django-rest-framework.org/)
+[![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
+[![M-Pesa](https://img.shields.io/badge/Daraja-M--Pesa_STK_Push-16a34a?logo=safaricom&logoColor=white)](https://developer.safaricom.co.ke/)
 
-> **A modern, decoupled full-stack campus commerce platform built exclusively for Kenyan university students to buy, sell, and safely exchange textbooks, electronics, and hostel essentials without middleman markups.**
+> **A decoupled full-stack campus marketplace built for Kenyan university students to buy, sell, and exchange textbooks, electronics, and hostel essentials directly on campus.**
 
-🌐 **Live Backend Deployment:** [https://campus-trade-mtmj.onrender.com/](https://campus-trade-mtmj.onrender.com/)  
-👤 **Author & Sole Lead Developer:** **Musa Maxwell** (eMobilis Fullstack Development Program)  
-🎨 **Design Aesthetic:** High-contrast Cyber Dark (`#0a0a0a`) with Electric Lime (`#ccff00`) accents  
-
----
-
-## 📌 Executive Summary & Author Statement
-
-**CampusTrade** was conceived to solve the widespread financial exploitation and safety risks Kenyan university students experience every semester when buying and selling second-hand goods.
-
-> 💡 **Project Ownership Note:**  
-> While originally assigned as a group capstone project, **CampusTrade was engineered, designed, and brought to full-stack completion entirely by Musa Maxwell**. After team members failed to deliver their respective modules, Musa assumed 100% ownership across the software development lifecycle (SDLC) — from database modeling, RESTful API architecture, and JWT security to a reactive React.js Single Page Application (SPA), custom CSS design tokens, and M-Pesa Daraja payment integration.
+* **Author & Sole Developer:** Musa Maxwell (eMobilis Fullstack Development Program)
+* **Backend Deployment (Render):** [https://campus-trade-mtmj.onrender.com/](https://campus-trade-mtmj.onrender.com/)
+* **UI Style:** Clean light theme (`#f8fafc` surface, `#ffffff` cards, `#16a34a` emerald green accents) with Bootstrap 5.3 and Bootstrap Icons
 
 ---
 
-## 🎯 The Problem & The Solution
+## Executive Summary & Author Note
 
-### The Campus Dilemma
-Every academic year in Kenyan universities:
-1. **Freshers & Continuing Students** pay exorbitant retail prices for textbooks, scientific calculators, laptops, and hostel appliances.
-2. **Graduating & Relocating Students** have valuable items they cannot transport home, forcing them to sell to informal brokers or *bodaboda* operators at throwaway prices.
-3. **Safety & Fraud:** In-person cash trades pose theft risks, while direct phone-to-phone M-Pesa transactions suffer from **fake SMS confirmation scams** and **instant transaction reversals**.
+**CampusTrade** addresses the everyday cost and trust challenges university students face each semester when buying and selling second-hand academic and hostel gear.
 
-### The CampusTrade Solution
-* **Zero Middleman Markups:** Direct peer-to-peer student trading.
-* **Verified Campus Environment:** All listings require registered student credentials.
-* **Automated Safety Reminders:** Prescribes safe campus meetup locations (library gates, cafeterias).
-* **M-Pesa Daraja STK Escrow Integration:** Eliminates cash and fake SMS scams by validating payments server-to-server before item release.
+> **Project Ownership:** Although initially assigned as a group capstone, CampusTrade was built end-to-end by **Musa Maxwell** — covering Django data modeling, REST API design, JWT authentication, multi-photo uploads, role-based administration, the React Single Page Application, and Safaricom M-Pesa Daraja sandbox integration.
 
 ---
 
-## 🏛️ System Architecture
+## The Problem & Solution
 
-CampusTrade utilizes a modern **Decoupled Architecture**: a headless Django REST API backend powering a high-speed React.js Single Page Application (SPA).
+Every semester on Kenyan university campuses:
+1. Incoming and continuing students pay high retail prices for textbooks, scientific calculators, laptops, and hostel appliances.
+2. Graduating or relocating students struggle to sell quality items quickly without losing value to informal brokers.
+3. Unverified buyers/sellers and informal payment handoffs create safety and fake-SMS risks.
 
-```
+**How CampusTrade solves this:**
+* **Direct Student Listings:** Peer-to-peer marketplace organized into 6 campus categories with search and pagination.
+* **Multiple Product Photos:** Sellers upload multiple photos per listing so buyers inspect items before meeting up.
+* **Role-Based Security:** Only the seller (or staff) can edit/delete a listing, and only staff accounts can access the Admin Dashboard.
+* **In-Person M-Pesa STK Push (Daraja Sandbox):** Once buyer and seller meet on campus and confirm the item, the seller initiates a server-validated STK Push prompt directly from the listing page, with live status polling and callback recording.
+
+---
+
+## System Architecture
+
+CampusTrade uses a **decoupled architecture**: a Django REST Framework API backend serving a React SPA frontend (while retaining Django MVT templates for heritage comparison and Django Admin).
+
+```text
 ┌────────────────────────────────────────────────────────────────────────┐
-│                        CLIENT APPLICATION                              │
+│                      REACT FRONTEND (Vite — Port 5173)                 │
 │                                                                        │
-│   React 18 SPA (Vite) ─── Port 5173                                    │
-│   ├── Client Routing (React Router v6)                                 │
-│   ├── Global Dark Mode Design System (CSS3 Custom Properties)          │
-│   ├── Centralized Axios Interceptors (Silent JWT Refreshing)           │
-│   └── 8 Production Pages: Home, About, Contact, Marketplace,           │
-│       Product Detail, Add Listing, Login, Register                     │
+│   React 19 + React Router v7 + Bootstrap 5.3 + Bootstrap Icons         │
+│   ├── Centralized Axios client (Bearer JWT + silent 401 token refresh) │
+│   ├── Shared ProductForm with multi-image FormData upload & previews   │
+│   ├── MpesaPromptBox with 3-second live transaction status polling     │
+│   └── 10 Pages: Home, About, Contact, Marketplace, Product Detail,     │
+│       Add Listing, Edit Listing, Admin Dashboard, Login, Register      │
 └───────────────────────────────────┬────────────────────────────────────┘
                                     │
-                     HTTPS / JSON REST API Requests
+                     HTTP / JSON & Multipart FormData
                      Authorization: Bearer <JWT_ACCESS_TOKEN>
                                     │
                                     ▼
 ┌────────────────────────────────────────────────────────────────────────┐
-│                        BACKEND API SERVER                              │
+│                DJANGO REST API BACKEND (Port 8000)                     │
 │                                                                        │
-│   Django 6.1.3 + Django REST Framework (DRF) ─── Port 8000            │
-│   ├── SimpleJWT Stateless Token Engine (Access: 1d, Refresh: 7d)       │
-│   ├── CORS Security Gateway (django-cors-headers)                      │
-│   ├── Relational Database Engine (SQLite3 Dev / PostgreSQL Prod)       │
-│   ├── Static Asset Pipeline (WhiteNoise + Gunicorn WSGI)               │
-│   └── Django MVT Heritage (Preserved for Admin & Server-Rendered Demos)│
+│   Django 6.1.3 + Django REST Framework 3.18.3 + SimpleJWT              │
+│   ├── accounts_app  → Registration, JWT login/refresh, current user    │
+│   ├── products_app  → CRUD, search/category filters, ProductImage      │
+│   ├── core_app      → Contact API, staff-only Admin Dashboard API      │
+│   ├── payments_app  → M-Pesa Daraja OAuth2, STK Push, callback, status │
+│   └── SQLite3 (local dev) + Pillow media uploads + WhiteNoise          │
 └───────────────────────────────────┬────────────────────────────────────┘
                                     │
-                     Telecom API Handshake (HTTPS)
+                       HTTPS (Daraja API + ngrok tunnel)
                                     ▼
 ┌────────────────────────────────────────────────────────────────────────┐
-│                        EXTERNAL INTEGRATIONS                           │
+│                   SAFARICOM M-PESA DARAJA SANDBOX                      │
 │                                                                        │
-│   Safaricom Daraja API Gateway                                         │
-│   ├── Inbound STK Push (Lipa Na M-Pesa Online - C2B)                   │
-│   ├── Asynchronous Callback Handshake (/api/mpesa/callback/)           │
-│   └── Platform Escrow Holding Architecture                             │
+│   ├── OAuth 2.0 Bearer Token Generation                                │
+│   ├── Lipa Na M-Pesa Online (STK Push /processrequest)                 │
+│   └── Async Payment Webhook → POST /api/mpesa/callback/                │
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## ✨ Features & Capabilities
+## Implemented Features
 
-### 1. Modern React SPA Frontend (`frontend/`)
-* **⚡ High-Speed Vite Tooling:** Sub-millisecond Hot Module Replacement (HMR).
-* **🎨 Signature Dark Theme:** Custom CSS tokens, card hover dynamics, electric lime CTAs (`#ccff00`), and subtle grid canvas.
-* **📱 Responsive Multi-Column Layouts:** Dynamic 2-column hero banners, 3-card value propositions, and clean mobile off-canvas menus.
-* **🔍 Live Filtering & Catalog Search:** Instant query filtering across 6 campus categories (*Textbooks, Electronics, Hostel, Appliances, Fashion, Other*) with server-side pagination.
-* **🛡️ Client-Side Route Guards:** Protected routes (`/products/add`) preventing unauthorized access, redirecting unauthenticated users to `/login`.
-* **✉️ Real-Time Communication:** Direct `mailto:` seller links pre-populated with item metadata and inquiry templates.
-* **📬 Controlled Contact System:** Controlled React forms dispatching async inquiries directly to the Django database with real-time UI status alerts.
+### 1. React SPA Frontend (`frontend/`)
+* **Light Theme & Campus Hero:** Crisp off-white/slate palette with emerald green CTAs, a real campus marketplace hero image, 3 interactive category cards, 3-zone navbar with account dropdown, and a 3-column footer.
+* **Marketplace Discovery:** Live filtering across 6 categories (*Textbooks & Notes, Laptops & Electronics, Hostel & Furnishings, Kitchen & Appliances, Fashion & Wearables, Other Items*), keyword search, and server-side pagination (`6` items per page).
+* **Multi-Photo Upload & Interactive Gallery:** Sellers can attach multiple photos when creating or editing a listing, preview and remove photos before saving, and buyers can browse clickable thumbnails on the product detail page.
+* **Owner Listing Controls:** Authenticated sellers can edit details/photos (`/products/:id/edit`) or delete their own listings with inline confirmation.
+* **Role-Based Admin Dashboard (`/admin`):** Visible only to `is_staff` accounts; displays KPI summary cards and 4 management tabs (**Listings**, **Students**, **Messages**, **M-Pesa Payments**) with inline moderation controls.
 
-### 2. Django REST Framework Backend (`api/`)
-* **🔑 Stateless JWT Authentication:** Custom registration and login endpoints issuing cryptographic token pairs.
-* **🔄 Self-Healing Axios Interceptors:** Automatically catches `401 Unauthorized` responses and exchanges the refresh token for a fresh access token without interrupting user experience.
-* **📦 Complete Product CRUD:** ModelSerializers with computed read-only properties (`seller`, `seller_email`, `created_at`).
-* **🗄️ Relational Integrity:** Cascade deletion protections, foreign key relational mappings, and admin search/filter indexes.
+### 2. Django REST Framework Backend
+* **Stateless JWT Auth:** Registration (`User.objects.create_user` password hashing), login, token refresh (`1d` access / `7d` refresh), and current user profile (`id`, `username`, `email`, `is_staff`).
+* **Object-Level Permissions:** Custom `IsSellerOrReadOnly` permission enforces that only the product owner (or staff) can `PUT`, `PATCH`, or `DELETE` a listing.
+* **Staff-Only Admin APIs:** Protected with DRF `IsAdminUser`, returning `403 Forbidden` to non-staff users, with safeguards preventing admins from suspending their own account.
+* **Relational Media Storage:** Separate `ProductImage` model (`ForeignKey` with `CASCADE`) so each `Product` supports unlimited photos without cluttering the `Product` table.
 
-### 3. Safaricom M-Pesa Daraja Integration (Fintech Engine)
-* **📱 STK Push (Lipa Na M-Pesa Online):** Generates time-sensitive Base64 encrypted passwords (`Shortcode + Passkey + Timestamp`) and dispatches PIN prompts directly to buyers' mobile handsets.
-* **🔐 Escrow Holding Model:** Collects funds into CampusTrade's holding shortcode, holding transactions in an `ESCROW_HOLDING` state until physical item inspection.
-* **🛡️ Replay & Fraud Prevention:** Strict database-level price matching (ignoring client-side modified prices) and unique `CheckoutRequestID` callback validation.
+### 3. M-Pesa Daraja Integration (`payments_app/`, Sandbox)
+* **Seller-Initiated In-Person Prompt:** On their product page, the seller enters the buyer's Kenyan phone number (`07...`, `01...`, or `+254...`), formatted automatically into `254XXXXXXXXX`.
+* **Server-Side Price Trust:** Amount is always read from `product.price` in the database rather than trusting client input.
+* **Transaction Tracking & Webhook:** Saves `MpesaTransaction` (`PENDING`, `PAID`, `FAILED`) keyed by Safaricom's unique `CheckoutRequestID`. When `/api/mpesa/callback/` receives `ResultCode == 0`, Django stores the `MpesaReceiptNumber`, marks the transaction `PAID`, and sets `product.is_sold = True`.
 
 ---
 
-## 🛠️ Technology Stack
+## Technology Stack
 
-| Layer | Technologies Used |
+| Layer | Technologies |
 |---|---|
-| **Frontend Core** | React 18, Vite, JavaScript (ES6+), JSX |
-| **Routing & Networking** | React Router DOM v6, Axios (with Interceptors) |
-| **Styling & UI** | CSS3 Custom Properties, Bootstrap 5.3, Bootstrap Icons |
-| **Backend Core** | Python 3.9+, Django 6.1.3, Django REST Framework (DRF) |
-| **Authentication** | JSON Web Tokens (`djangorestframework-simplejwt`) |
-| **Database** | SQLite3 (Development) / PostgreSQL (Production) |
-| **Fintech API** | Safaricom Daraja API (STK Push, C2B, OAuth 2.0) |
+| **Frontend** | React 19, Vite 8, JavaScript (ES6+), JSX |
+| **Routing & HTTP** | React Router DOM v7, Axios (request/response interceptors) |
+| **Styling & Icons** | CSS3 Custom Properties, Bootstrap 5.3, Bootstrap Icons |
+| **Backend** | Python 3, Django 6.1.3, Django REST Framework 3.18.3 |
+| **Auth & Media** | `djangorestframework-simplejwt`, Pillow 13 |
+| **Payments** | Safaricom Daraja API (Sandbox OAuth2 + STK Push), `requests`, `python-dotenv` |
+| **Database** | SQLite3 (local development) |
 | **Static & WSGI** | WhiteNoise, Gunicorn |
-| **Hosting & CI/CD** | Render Cloud, Git, GitHub Actions |
 
 ---
 
-## 📡 API Reference & Endpoints
+## API Reference
 
-| Method | Endpoint | Description | Auth Required? |
+| Method | Endpoint | Description | Permission |
 |---|---|---|---|
-| `POST` | `/api/auth/register/` | Register a new student account | No |
-| `POST` | `/api/auth/login/` | Authenticate user & return JWT Token pair | No |
-| `POST` | `/api/auth/token/refresh/` | Exchange refresh token for fresh access token | No |
-| `GET` | `/api/auth/user/` | Retrieve current authenticated student profile | **Yes (Bearer Token)** |
-| `GET` | `/api/products/` | List all listings (supports `?search=` and `?category=`) | No |
-| `POST` | `/api/products/` | Create a new campus listing | **Yes (Bearer Token)** |
-| `GET` | `/api/products/<id>/` | Retrieve specific product details | No |
-| `PUT` | `/api/products/<id>/` | Update an existing listing | **Yes (Owner only)** |
-| `DELETE`| `/api/products/<id>/` | Delete a listing | **Yes (Owner only)** |
-| `POST` | `/api/contact/` | Submit a contact message/inquiry | No |
-| `POST` | `/api/mpesa/pay/` | Initiate Daraja STK Push to buyer's phone | **Yes (Bearer Token)** |
-| `POST` | `/api/mpesa/callback/`| Safaricom webhook receiving async payment outcome | No (Safaricom only) |
+| `POST` | `/api/auth/register/` | Register a new student account | Public |
+| `POST` | `/api/auth/login/` | Authenticate & receive JWT access/refresh tokens | Public |
+| `POST` | `/api/auth/token/refresh/` | Refresh an expired access token | Public |
+| `GET` | `/api/auth/user/` | Get logged-in user profile (`id`, `username`, `email`, `is_staff`) | Authenticated |
+| `GET` | `/api/products/` | List unsold products (`?category=`, `?search=`, `?page=`) | Public |
+| `POST` | `/api/products/` | Create product (`multipart/form-data`, multiple `images`) | Authenticated |
+| `GET` | `/api/products/<id>/` | Retrieve single product with all images | Public |
+| `PATCH` / `PUT` | `/api/products/<id>/` | Update product details, add images, or remove `delete_image_ids` | Seller or Staff |
+| `DELETE` | `/api/products/<id>/` | Delete a product and cascade-delete its images | Seller or Staff |
+| `POST` | `/api/contact/` | Submit a contact form message | Public |
+| `POST` | `/api/mpesa/stk-push/` | Seller initiates Daraja STK Push for their product | Authenticated (Seller) |
+| `POST` | `/api/mpesa/callback/` | Safaricom async callback webhook | Public (Webhook) |
+| `GET` | `/api/mpesa/status/<checkout_id>/` | Poll live transaction status & receipt number | Authenticated (Seller/Staff) |
+| `GET` | `/api/admin/dashboard/` | Platform KPIs, products, users, messages, M-Pesa records | Staff (`IsAdminUser`) |
+| `PATCH` | `/api/admin/users/<id>/toggle-active/` | Suspend or reactivate a student account | Staff (`IsAdminUser`) |
+| `DELETE` | `/api/admin/messages/<id>/` | Delete a contact message | Staff (`IsAdminUser`) |
 
 ---
 
-## 📁 Repository Directory Structure
+## Repository Structure
 
-```
+```text
 campus-trade/
-├── manage.py                     # Django CLI orchestration script
-├── requirements.txt              # Production Python dependencies
-├── build.sh                      # Render cloud build & migration script
-├── README.md                     # Master project documentation
+├── manage.py
+├── requirements.txt
+├── build.sh
+├── README.md
+├── .env                          # Local secrets (gitignored — never committed)
 │
-├── campustrade/                  # Core Project Configuration
-│   ├── settings.py               # Django, DRF, JWT, CORS & WhiteNoise settings
-│   ├── urls.py                   # Master URL routing switchboard
-│   └── wsgi.py                   # WSGI web server entry point
+├── campustrade/
+│   ├── settings.py               # Django, DRF, JWT, CORS, Media & M-Pesa env config
+│   ├── urls.py                   # Root URL router + DEBUG media serving
+│   └── wsgi.py
 │
-├── accounts_app/                 # Student Authentication Module
-│   ├── serializers.py            # User registration & profile serializers
-│   ├── views.py                  # JWT Auth & registration viewsets
-│   └── urls.py                   # Auth routing (/api/auth/...)
+├── accounts_app/
+│   ├── serializers.py            # RegisterSerializer & UserSerializer (with is_staff)
+│   ├── api_views.py              # RegisterAPIView, CurrentUserAPIView
+│   ├── api_urls.py               # /api/auth/...
+│   └── views.py / urls.py        # Heritage Django MVT auth views
 │
-├── products_app/                 # Marketplace Core Module
-│   ├── models.py                 # Product model (choices for Category & Condition)
-│   ├── serializers.py            # ProductSerializer (seller username & email expose)
-│   ├── views.py                  # Product list, detail, and CRUD viewsets
-│   ├── urls.py                   # Catalog API routing (/api/products/...)
-│   └── admin.py                  # Django admin custom filters & search
+├── products_app/
+│   ├── models.py                 # Product & ProductImage models
+│   ├── serializers.py            # ProductSerializer & ProductImageSerializer
+│   ├── permissions.py            # IsSellerOrReadOnly object-level permission
+│   ├── api_views.py              # ListCreate & RetrieveUpdateDestroy multipart views
+│   ├── api_urls.py               # /api/products/...
+│   ├── admin.py                  # ProductAdmin with ProductImageInline
+│   └── tests.py                  # Multi-image CRUD & 403 permission tests
 │
-├── core_app/                     # Platform Core & Communications
-│   ├── models.py                 # ContactMessage data model
-│   ├── views.py                  # MVT views + api_contact DRF endpoint
-│   ├── urls.py                   # Core routes (/api/contact/, etc.)
-│   └── admin.py                  # Inquiries dashboard
+├── core_app/
+│   ├── models.py                 # ContactMessage model
+│   ├── views.py / urls.py        # MVT views + POST /api/contact/
+│   ├── api_views.py              # AdminDashboard, ToggleUserActive, DeleteMessage APIs
+│   ├── api_urls.py               # /api/admin/...
+│   └── tests.py                  # Staff-only admin permission & action tests
 │
-├── static/                       # Server-Side Static Assets
-│   └── css/style.css             # Heritage stylesheet & tokens
+├── payments_app/
+│   ├── models.py                 # MpesaTransaction (PENDING / PAID / FAILED)
+│   ├── mpesa.py                  # Phone formatter, Daraja OAuth2, Base64 password, STK Push
+│   ├── api_views.py              # STKPush, MpesaCallback, TransactionStatus views
+│   ├── api_urls.py               # /api/mpesa/...
+│   └── admin.py                  # MpesaTransactionAdmin
 │
-├── templates/                    # Server-Side Rendered Templates (Django MVT)
-│   ├── base.html                 # Master layout template
-│   ├── core/                     # index.html, about.html, contact.html
-│   ├── accounts/                 # login.html, register.html
-│   └── products/                 # product_list.html, product_detail.html
-│
-└── frontend/                     # Modern React Single Page Application
-    ├── package.json              # Node dependencies (React 18, Vite, Axios)
-    ├── vite.config.js            # Vite configuration & dev server proxy
-    ├── index.html                # SPA HTML root entry point
-    │
+└── frontend/
+    ├── package.json              # React 19, Vite 8, React Router v7, Axios, Bootstrap 5.3
+    ├── index.html
+    ├── public/images/
+    │   └── hero-campus.jpg       # Campus marketplace hero background photo
     └── src/
-        ├── main.jsx              # React DOM mounting & Bootstrap imports
-        ├── App.jsx               # Root router, global auth state & route mapping
-        ├── index.css             # Global dark design system & CSS variables
-        │
+        ├── main.jsx              # React root + Bootstrap CSS & Bootstrap Icons
+        ├── App.jsx               # Router & top-level auth state
+        ├── index.css             # Light theme tokens & component styles
+        ├── constants/
+        │   └── productOptions.js # Shared categories, conditions & label helpers
         ├── services/
-        │   └── api.js            # Axios client, JWT interceptors & service modules
-        │
+        │   └── api.js            # Axios instance, JWT interceptors & service modules
         ├── components/
-        │   ├── Navbar.jsx        # Sticky navigation with dynamic auth links
-        │   ├── Footer.jsx        # Standardized branding & copyright footer
-        │   └── ProductCard.jsx   # Marketplace item card with condition tags
-        │
+        │   ├── Navbar.jsx        # 3-zone header with user dropdown & staff Admin link
+        │   ├── Footer.jsx        # 3-column campus footer
+        │   ├── ProductCard.jsx   # Listing card with cover thumbnail & image count
+        │   ├── ProductForm.jsx   # Shared Add/Edit form with multi-photo picker
+        │   └── MpesaPromptBox.jsx# Seller STK Push prompt & live status polling
         └── pages/
-            ├── Home.jsx          # 5rem hero landing page with feature cards
-            ├── About.jsx         # Mission, safety, and circular economy story
-            ├── Contact.jsx       # Controlled feedback form with direct API save
-            ├── ProductList.jsx   # Live catalog with category pills & search
-            ├── ProductDetail.jsx # 2-column view, safety reminder & mailto seller
-            ├── AddProduct.jsx    # Protected listing form with route guard
-            ├── Login.jsx         # Controlled JWT login with redirect
-            └── Register.jsx      # Controlled registration with client validation
+            ├── Home.jsx
+            ├── About.jsx
+            ├── Contact.jsx
+            ├── ProductList.jsx
+            ├── ProductDetail.jsx
+            ├── AddProduct.jsx
+            ├── EditProduct.jsx
+            ├── AdminDashboard.jsx
+            ├── Login.jsx
+            └── Register.jsx
 ```
 
 ---
 
-## 🚀 Local Development Setup Guide
-
-Follow this guide to run the complete decoupled stack (Django API + React Vite SPA) locally.
+## Local Development Setup
 
 ### Prerequisites
-* **Python 3.9+** installed
-* **Node.js (v18+)** and **npm** installed
-* **Git** installed
+* **Python 3.10+**, **Node.js 18+**, **Git**, and **ngrok** (for local M-Pesa callbacks)
 
----
-
-### Step 1: Clone the Repository
+### 1. Clone & Set Up Backend (Terminal 1)
 ```bash
 git clone https://github.com/musaCODEzz/campus-trade.git
 cd campus-trade
+
+python3 -m venv venv
+source venv/bin/activate          # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Create a `.env` file in the project root (next to `manage.py`) with your Safaricom Daraja Sandbox credentials:
+```env
+MPESA_ENVIRONMENT=sandbox
+MPESA_CONSUMER_KEY=your_daraja_consumer_key
+MPESA_CONSUMER_SECRET=your_daraja_consumer_secret
+MPESA_SHORTCODE=174379
+MPESA_PASSKEY=your_daraja_sandbox_passkey
+MPESA_CALLBACK_URL=https://your-ngrok-url.ngrok-free.app/api/mpesa/callback/
+```
+
+Run migrations, create a staff/admin account, and start Django:
+```bash
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py runserver 8000
+```
+
+### 2. Start Frontend (Terminal 2)
+```bash
+cd frontend
+npm install
+npm run dev
+```
+* Frontend runs at `http://localhost:5173/`
+* Backend API runs at `http://localhost:8000/api/`
+
+### 3. Expose Local Callback Tunnel for M-Pesa (Terminal 3, Optional)
+```bash
+ngrok http 8000
+```
+Copy the generated `https://...ngrok-free.app` Forwarding URL into `MPESA_CALLBACK_URL` in `.env` and restart Django.
+
+### 4. Run Tests & Lint
+```bash
+# Backend tests (from project root)
+python manage.py test
+
+# Frontend lint & production build (from frontend/)
+npm run lint && npm run build
 ```
 
 ---
 
-### Step 2: Set Up Backend (Terminal 1)
-
-1. **Create and activate a virtual environment:**
-   ```bash
-   # macOS / Linux:
-   python3 -m venv venv
-   source venv/bin/activate
-
-   # Windows:
-   python -m venv venv
-   venv\Scripts\activate
-   ```
-
-2. **Install backend dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-3. **Run database migrations:**
-   ```bash
-   python manage.py migrate
-   ```
-
-4. **Create a superuser (for Django Admin access):**
-   ```bash
-   python manage.py createsuperuser
-   ```
-
-5. **Start the Django REST API server:**
-   ```bash
-   python manage.py runserver 8000
-   ```
-   *Backend is now live at: `http://localhost:8000/`*  
-   *Django Admin is accessible at: `http://localhost:8000/admin/`*
-
----
-
-### Step 3: Set Up Frontend (Terminal 2)
-
-1. **Open a new terminal window and navigate to `frontend/`:**
-   ```bash
-   cd campus-trade/frontend
-   ```
-
-2. **Install frontend dependencies:**
-   ```bash
-   npm install
-   ```
-
-3. **Start the Vite development server:**
-   ```bash
-   npm run dev
-   ```
-   *Frontend application is now running at: `http://localhost:5173/`*
-
----
-
-## 🎨 Global Design Tokens
-
-All styling adheres to the following centralized CSS custom properties (`frontend/src/index.css`):
+## Design Tokens (`frontend/src/index.css`)
 
 ```css
 :root {
-  --bg-dark: #0a0a0a;          /* Master background */
-  --card-bg: #121212;          /* Elevation 1 surface */
-  --border-color: #222222;     /* Subtle container dividers */
-  --text-primary: #ffffff;     /* High-contrast headers */
-  --text-secondary: #999999;   /* Metadata & labels */
-  --accent-lime: #ccff00;      /* Primary electric brand action */
-  --accent-lime-hover: #b8e600;/* Hover state */
+  --bg-dark: #f8fafc;          /* Light page canvas */
+  --card-bg: #ffffff;          /* Card surface */
+  --border-color: #e2e8f0;     /* Subtle slate dividers */
+  --text-primary: #0f172a;     /* Primary dark slate headings */
+  --text-secondary: #334155;   /* Secondary body copy & labels */
+  --accent-lime: #16a34a;      /* Primary emerald brand accent */
+  --accent-lime-hover: #15803d;/* Hover accent */
 }
 ```
 
 ---
 
-## 🌿 Git Workflow & Engineering Hygiene
+## Roadmap / Production Hardening
 
-All features were developed following strict **trunk-based feature branching**:
-* `main` — Strictly production-ready, auto-deployed to cloud.
-* `feature-<name>` — Granular branches for isolated development.
-* All commits adhere to [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) (`feat:`, `fix:`, `refactor:`, `chore:`).
+Planned improvements before full public launch:
+* **Production Environment Hardening:** Move `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, and frontend `VITE_API_URL` fully into environment variables.
+* **Persistent Database & Media Storage:** Migrate from SQLite3/local `media/` to PostgreSQL and cloud object storage (Cloudinary or S3) for Render persistence.
+* **M-Pesa Production & Escrow:** Apply for Daraja Go-Live with a registered Paybill/Till, add callback amount/IP verification, and build optional escrow holding with B2C seller payouts.
 
 ---
 
-## 📜 License & Acknowledgments
+## License
 
-This project is licensed under the **MIT License**.
-
-Developed with passion, resilience, and high engineering standards by **Musa Maxwell** as part of the **eMobilis Fullstack Software Development Program (2026)**.
+Licensed under the **MIT License**. Built by **Musa Maxwell** — eMobilis Fullstack Software Development Program (2026).
