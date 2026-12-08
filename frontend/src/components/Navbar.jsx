@@ -1,15 +1,39 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { authService } from '../services/api';
 
 export default function Navbar({ user, setUser }) {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userMenuRef = useRef(null);
 
-  const closeMenu = () => setIsOpen(false);
+  const closeMenus = () => {
+    setIsOpen(false);
+    setUserMenuOpen(false);
+  };
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
+        setUserMenuOpen(false);
+      }
+    };
+    const handleEscape = (e) => {
+      if (e.key === 'Escape') {
+        setUserMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, []);
 
   const handleLogout = () => {
-    closeMenu();
+    closeMenus();
     authService.logout();
     setUser(null);
     navigate('/');
@@ -19,8 +43,8 @@ export default function Navbar({ user, setUser }) {
     <nav className="navbar navbar-expand-lg ct-navbar sticky-top">
       <div className="container">
         {/* Brand Logo */}
-        <Link to="/" className="navbar-brand ct-brand" onClick={closeMenu}>
-          CT<span>.</span>
+        <Link to="/" className="navbar-brand ct-brand" onClick={closeMenus}>
+          CampusTrade<span>.</span>
         </Link>
 
         {/* Mobile Toggle */}
@@ -34,57 +58,104 @@ export default function Navbar({ user, setUser }) {
           <span className="navbar-toggler-icon"></span>
         </button>
 
-        {/* Navigation Links (Right-aligned like Screenshot 1) */}
+        {/* Navigation Links */}
         <div className={`collapse navbar-collapse ${isOpen ? 'show' : ''}`} id="navMenu">
-          <ul className="navbar-nav ms-auto mb-2 mb-lg-0 align-items-lg-center gap-lg-3">
+          <ul className="navbar-nav mx-lg-auto mb-2 mb-lg-0 gap-lg-2">
             <li className="nav-item">
-              <Link to="/about" className="nav-link nav-link-custom" onClick={closeMenu}>
-                ABOUT
-              </Link>
+              <NavLink to="/products" className="nav-link nav-link-custom" onClick={closeMenus}>
+                Marketplace
+              </NavLink>
             </li>
             <li className="nav-item">
-              <Link to="/products" className="nav-link nav-link-custom" onClick={closeMenu}>
-                MARKETPLACE
-              </Link>
+              <NavLink to="/about" className="nav-link nav-link-custom" onClick={closeMenus}>
+                About
+              </NavLink>
             </li>
             <li className="nav-item">
-              <Link to="/contact" className="nav-link nav-link-custom" onClick={closeMenu}>
-                CONTACT
-              </Link>
+              <NavLink to="/contact" className="nav-link nav-link-custom" onClick={closeMenus}>
+                Contact
+              </NavLink>
             </li>
+          </ul>
 
+          {/* Right Action Area */}
+          <div className="d-flex flex-column flex-lg-row align-items-lg-center gap-2 gap-lg-3">
             {user ? (
               <>
-                <li className="nav-item">
+                <Link
+                  to="/products/add"
+                  className="btn-lime justify-content-center"
+                  style={{ textTransform: 'none', letterSpacing: '0.2px', fontSize: '0.88rem' }}
+                  onClick={closeMenus}
+                >
+                  <i className="bi bi-plus-lg"></i> Post Item
+                </Link>
+
+                <div className="position-relative" ref={userMenuRef}>
                   <button
-                    onClick={handleLogout}
-                    className="nav-link nav-link-custom bg-transparent border-0"
-                    style={{ cursor: 'pointer' }}
+                    type="button"
+                    className="nav-user-btn"
+                    aria-expanded={userMenuOpen}
+                    onClick={() => setUserMenuOpen((prev) => !prev)}
                   >
-                    LOGOUT
+                    <i className="bi bi-person-circle" style={{ color: 'var(--accent-lime)', fontSize: '1.05rem' }}></i>
+                    <span>Hi, {user.username}</span>
+                    <i className={`bi bi-chevron-${userMenuOpen ? 'up' : 'down'}`} style={{ fontSize: '0.72rem' }}></i>
                   </button>
-                </li>
-                <li className="nav-item">
-                  <Link to="/products/add" className="btn-outline-custom" onClick={closeMenu}>
-                    POST AD
-                  </Link>
-                </li>
+
+                  {userMenuOpen && (
+                    <div className="nav-dropdown-menu">
+                      <div
+                        className="px-3 py-2 mb-1"
+                        style={{ borderBottom: '1px solid var(--border-color)' }}
+                      >
+                        <div className="fw-semibold small" style={{ color: 'var(--text-primary)' }}>
+                          @{user.username}
+                        </div>
+                        {user.email && (
+                          <div className="small text-truncate" style={{ color: 'var(--text-secondary)', fontSize: '0.78rem' }}>
+                            {user.email}
+                          </div>
+                        )}
+                      </div>
+
+                      <Link
+                        to="/products/add"
+                        className="nav-dropdown-item"
+                        onClick={closeMenus}
+                      >
+                        <i className="bi bi-plus-circle" style={{ color: 'var(--accent-lime)' }}></i>
+                        Post New Listing
+                      </Link>
+
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="nav-dropdown-item text-danger"
+                      >
+                        <i className="bi bi-box-arrow-right"></i>
+                        Log out
+                      </button>
+                    </div>
+                  )}
+                </div>
               </>
             ) : (
               <>
-                <li className="nav-item">
-                  <Link to="/login" className="nav-link nav-link-custom" onClick={closeMenu}>
-                    LOGIN
-                  </Link>
-                </li>
-                <li className="nav-item">
-                  <Link to="/register" className="btn-lime" onClick={closeMenu}>
-                    REGISTER
-                  </Link>
-                </li>
+                <Link to="/login" className="nav-link nav-link-custom" onClick={closeMenus}>
+                  Log in
+                </Link>
+                <Link
+                  to="/register"
+                  className="btn-lime justify-content-center"
+                  style={{ textTransform: 'none', letterSpacing: '0.2px', fontSize: '0.88rem' }}
+                  onClick={closeMenus}
+                >
+                  Sign up
+                </Link>
               </>
             )}
-          </ul>
+          </div>
         </div>
       </div>
     </nav>

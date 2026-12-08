@@ -44,7 +44,7 @@ export default function Login({ setUser }) {
       <div className="auth-container">
         {/* Header */}
         <div className="text-center mb-4">
-          <h1 style={{ fontSize: '1.8rem', fontWeight: '800', color: '#ffffff', letterSpacing: '-0.5px' }}>
+          <h1 style={{ fontSize: '1.8rem', fontWeight: '800', color: 'var(--text-primary)', letterSpacing: '-0.5px' }}>
             Welcome Back<span style={{ color: 'var(--accent-lime)' }}>.</span>
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '6px' }}>
@@ -57,14 +57,15 @@ export default function Login({ setUser }) {
           <div
             className="alert alert-danger py-2 px-3 mb-4"
             style={{
-              background: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid rgba(239, 68, 68, 0.3)',
-              color: '#f87171',
+              background: 'rgba(220, 38, 38, 0.08)',
+              border: '1px solid rgba(220, 38, 38, 0.3)',
+              color: '#b91c1c',
               fontSize: '0.88rem',
               borderRadius: '6px',
             }}
           >
-            ⚠️ {error}
+            <i className="bi bi-exclamation-triangle-fill me-2"></i>
+            {error}
           </div>
         )}
 
@@ -108,7 +109,7 @@ export default function Login({ setUser }) {
             {loading ? (
               <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
             ) : null}
-            {loading ? 'LOGGING IN...' : 'LOG IN →'}
+            {loading ? 'LOGGING IN...' : <>LOG IN <i className="bi bi-arrow-right ms-1"></i></>}
           </button>
         </form>
 

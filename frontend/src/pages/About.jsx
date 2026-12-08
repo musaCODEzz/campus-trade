@@ -6,12 +6,13 @@ export default function About() {
       {/* ─── Hero Heading ─── */}
       <section className="mb-5">
         <h1
-          className="fw-bolder text-white mb-4"
+          className="fw-bolder mb-4"
           style={{
-            fontSize: '4.8rem',
+            fontSize: 'clamp(2.8rem, 6vw, 4.8rem)',
             letterSpacing: '-2px',
             lineHeight: '1.0',
             fontWeight: '800',
+            color: 'var(--text-primary)',
           }}
         >
           Built By Students,<br />
@@ -26,7 +27,7 @@ export default function About() {
               style={{
                 fontSize: '1.45rem',
                 fontStyle: 'italic',
-                color: '#e5e5e5',
+                color: 'var(--text-secondary)',
                 fontWeight: '300',
                 lineHeight: '1.35',
               }}
@@ -40,7 +41,7 @@ export default function About() {
               style={{
                 fontSize: '1.05rem',
                 lineHeight: '1.7',
-                color: '#999999',
+                color: 'var(--text-secondary)',
                 fontWeight: '400',
               }}
             >
@@ -63,11 +64,13 @@ export default function About() {
                 height: '100%',
               }}
             >
-              <span style={{ fontSize: '1.8rem', marginBottom: '16px', display: 'block' }}>🎯</span>
-              <h3 style={{ fontSize: '1.25rem', fontWeight: '700', color: '#ffffff', marginBottom: '10px' }}>
+              <span style={{ fontSize: '1.8rem', marginBottom: '16px', display: 'block', color: 'var(--accent-lime)' }}>
+                <i className="bi bi-bullseye"></i>
+              </span>
+              <h3 style={{ fontSize: '1.25rem', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '10px' }}>
                 Our Mission
               </h3>
-              <p style={{ color: '#888888', fontSize: '0.92rem', lineHeight: '1.6', marginBottom: 0 }}>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', lineHeight: '1.6', marginBottom: 0 }}>
                 To reduce student living costs by empowering a transparent, campus-wide circular exchange of
                 books, gadgets, and room needs.
               </p>
@@ -84,11 +87,13 @@ export default function About() {
                 height: '100%',
               }}
             >
-              <span style={{ fontSize: '1.8rem', marginBottom: '16px', display: 'block' }}>🛡️</span>
-              <h3 style={{ fontSize: '1.25rem', fontWeight: '700', color: '#ffffff', marginBottom: '10px' }}>
+              <span style={{ fontSize: '1.8rem', marginBottom: '16px', display: 'block', color: 'var(--accent-lime)' }}>
+                <i className="bi bi-shield-check"></i>
+              </span>
+              <h3 style={{ fontSize: '1.25rem', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '10px' }}>
                 Campus Safety First
               </h3>
-              <p style={{ color: '#888888', fontSize: '0.92rem', lineHeight: '1.6', marginBottom: 0 }}>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', lineHeight: '1.6', marginBottom: 0 }}>
                 Trade with confidence. All sellers are verified students, making in-person campus meetups
                 completely safe and trustworthy.
               </p>
@@ -105,11 +110,13 @@ export default function About() {
                 height: '100%',
               }}
             >
-              <span style={{ fontSize: '1.8rem', marginBottom: '16px', display: 'block' }}>⚡</span>
-              <h3 style={{ fontSize: '1.25rem', fontWeight: '700', color: '#ffffff', marginBottom: '10px' }}>
+              <span style={{ fontSize: '1.8rem', marginBottom: '16px', display: 'block', color: 'var(--accent-lime)' }}>
+                <i className="bi bi-lightning-charge"></i>
+              </span>
+              <h3 style={{ fontSize: '1.25rem', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '10px' }}>
                 Zero Shipping Delays
               </h3>
-              <p style={{ color: '#888888', fontSize: '0.92rem', lineHeight: '1.6', marginBottom: 0 }}>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', lineHeight: '1.6', marginBottom: 0 }}>
                 Skip the courier fees. Find what you need right in your campus hostel or library and pick it
                 up within minutes.
               </p>
@@ -126,17 +133,17 @@ export default function About() {
             borderRadius: '10px',
           }}
         >
-          <h2 style={{ fontSize: '1.8rem', fontWeight: '800', color: '#ffffff', marginBottom: '10px' }}>
+          <h2 style={{ fontSize: '1.8rem', fontWeight: '800', color: 'var(--text-primary)', marginBottom: '10px' }}>
             Have items you want to pass on?
           </h2>
           <p
             className="mx-auto mb-4"
-            style={{ maxWidth: '520px', color: '#888888', fontSize: '0.95rem', lineHeight: '1.6' }}
+            style={{ maxWidth: '520px', color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: '1.6' }}
           >
             List your books, calculators, or devices in seconds and connect with verified buyers on campus today.
           </p>
           <Link to="/products/add" className="btn-lime">
-            List An Item Now ↗
+            List An Item Now <i className="bi bi-arrow-up-right ms-1"></i>
           </Link>
         </div>
       </section>
