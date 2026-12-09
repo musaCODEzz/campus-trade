@@ -269,15 +269,14 @@ export default function CampusBot({ user }) {
           <header className="ct-bot-header">
             <div className="d-flex align-items-center gap-2">
               <span className="ct-bot-avatar">
-                <i className="bi bi-stars"></i>
+                <i className="bi bi-chat-dots-fill"></i>
               </span>
               <div>
                 <h2 id="campusbot-heading" className="h6 fw-bold mb-0 text-white">
-                  CampusBot Assistant
+                  CampusBot
                 </h2>
                 <div className="ct-bot-status">
-                  <span className="ct-pulse-dot"></span>
-                  Live Catalog &bull; M-Pesa Checkout Ready
+                  Search items &amp; pay with M-Pesa
                 </div>
               </div>
             </div>
@@ -452,15 +451,11 @@ export default function CampusBot({ user }) {
         type="button"
         className={`ct-bot-fab ${open ? 'is-open' : ''}`}
         aria-expanded={open}
-        aria-label={open ? 'Close CampusBot Assistant' : 'Open CampusBot AI Assistant'}
+        aria-label={open ? 'Close CampusBot' : 'Open CampusBot'}
         onClick={() => setOpen((prev) => !prev)}
       >
-        <i className={`bi ${open ? 'bi-x-lg' : 'bi-stars'}`}></i>
-        {!open && (
-          <span className="ct-bot-fab-label">
-            CampusBot <span className="ct-bot-fab-tag">M-Pesa AI</span>
-          </span>
-        )}
+        <i className={`bi ${open ? 'bi-x-lg' : 'bi-chat-dots-fill'}`}></i>
+        {!open && <span className="ct-bot-fab-label">CampusBot</span>}
       </button>
     </div>
   );
