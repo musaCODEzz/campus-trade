@@ -26,9 +26,9 @@ CATEGORY_LABELS = {
 }
 
 CHANNEL_LABELS = {
-    'DIRECT': 'Direct Seller',
-    'CART': 'Campus Cart',
-    'CHATBOT': 'CampusBot AI',
+    'DIRECT': 'Direct',
+    'CART': 'Cart',
+    'CHATBOT': 'CampusBot',
 }
 
 HIGH_PRICE_OUTLIER_THRESHOLD = Decimal('150000.00')

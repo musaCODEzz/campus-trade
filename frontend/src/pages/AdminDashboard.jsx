@@ -24,9 +24,9 @@ const STATUS_BADGE = {
 };
 
 const CHANNEL_BADGE = {
-  CHATBOT: { label: 'CampusBot AI', bg: '#ecfdf5', color: '#047857', icon: 'bi-stars' },
-  CART: { label: 'Campus Cart', bg: '#eff6ff', color: '#1d4ed8', icon: 'bi-bag-check' },
-  DIRECT: { label: 'Direct Seller', bg: '#f1f5f9', color: '#334155', icon: 'bi-person-check' },
+  CHATBOT: { label: 'CampusBot', bg: '#ecfdf5', color: '#047857', icon: 'bi-chat-dots' },
+  CART: { label: 'Cart', bg: '#eff6ff', color: '#1d4ed8', icon: 'bi-bag-check' },
+  DIRECT: { label: 'Direct', bg: '#f1f5f9', color: '#334155', icon: 'bi-person-check' },
 };
 
 const DONUT_COLORS = {
@@ -104,7 +104,7 @@ export default function AdminDashboard() {
       })
       .catch(() => {
         if (!ignore) {
-          setError('Could not load Operations Console. Make sure you are signed in as staff.');
+          setError('Could not load the admin dashboard. Make sure you are signed in with a staff account.');
         }
       })
       .finally(() => {
@@ -123,7 +123,7 @@ export default function AdminDashboard() {
       const res = await adminService.getDashboard();
       setData(res);
     } catch {
-      setError('Could not refresh Operations Console.');
+      setError('Could not refresh the admin dashboard.');
     } finally {
       setLoading(false);
     }
@@ -245,7 +245,7 @@ export default function AdminDashboard() {
       <div className="ops-loading-screen">
         <div className="spinner-border" style={{ color: '#16a34a' }} role="status"></div>
         <p className="mt-3 fw-semibold" style={{ color: 'var(--text-secondary)' }}>
-          Booting CampusTrade Operations Center...
+          Loading admin panel...
         </p>
       </div>
     );
@@ -259,30 +259,36 @@ export default function AdminDashboard() {
 
   const totalListings = products.length || 1;
   const soldRatio = Math.round(((stats.sold_products || 0) / totalListings) * 100);
+  const pendingPaymentsCount = (analytics.payment_status_breakdown || []).find((s) => s.key === 'PENDING')?.count || 0;
+  const todayLabel = new Date().toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
 
   const navItems = [
-    { id: 'overview', label: 'Command Center', icon: 'bi-grid-1x2-fill', badge: flaggedListings.length > 0 ? `${flaggedListings.length}!` : null, badgeTone: 'warn' },
-    { id: 'inventory', label: 'Inventory', icon: 'bi-box-seam', badge: products.length },
-    { id: 'payments', label: 'M-Pesa Ledger', icon: 'bi-phone-vibrate', badge: transactions.length },
+    { id: 'overview', label: 'Overview', icon: 'bi-grid-1x2', badge: flaggedListings.length > 0 ? `${flaggedListings.length}!` : null, badgeTone: 'warn' },
+    { id: 'inventory', label: 'Listings', icon: 'bi-box-seam', badge: products.length },
+    { id: 'payments', label: 'M-Pesa Payments', icon: 'bi-phone', badge: transactions.length },
     { id: 'users', label: 'Students', icon: 'bi-people', badge: users.length },
-    { id: 'messages', label: 'Inbox', icon: 'bi-envelope-paper', badge: messages.length },
+    { id: 'messages', label: 'Messages', icon: 'bi-envelope', badge: messages.length },
   ];
 
   return (
     <div className="ops-shell">
-      {/* ─── Left Deep-Forest Command Sidebar ─── */}
-      <aside className="ops-sidebar" aria-label="Operations navigation">
+      {/* ─── Left Admin Sidebar ─── */}
+      <aside className="ops-sidebar" aria-label="Admin navigation">
         <div>
           <div className="ops-brand-block">
             <div className="d-flex align-items-center gap-2">
               <span className="ops-brand-mark">
-                <i className="bi bi-shield-check"></i>
+                <i className="bi bi-shop"></i>
               </span>
               <div>
-                <div className="ops-brand-title">CampusTrade OPS</div>
+                <div className="ops-brand-title">CampusTrade</div>
                 <div className="ops-brand-sub">
-                  <span className="ct-pulse-dot"></span>
-                  Live Telemetry
+                  Staff Panel &middot; @{currentUser.username}
                 </div>
               </div>
             </div>
@@ -309,20 +315,20 @@ export default function AdminDashboard() {
             ))}
           </nav>
 
-          {/* Stack Health Readout */}
+          {/* Real Live Summary */}
           <div className="ops-stack-box">
-            <div className="ops-stack-title">INFRASTRUCTURE</div>
+            <div className="ops-stack-title">SUMMARY</div>
             <div className="ops-stack-row">
-              <span>PostgreSQL</span>
-              <span className="ops-health-ok">Connected</span>
+              <span>Active listings</span>
+              <span className="ops-health-ok">{stats.active_products ?? 0}</span>
             </div>
             <div className="ops-stack-row">
-              <span>Cloudinary CDN</span>
-              <span className="ops-health-ok">Active</span>
+              <span>Items sold</span>
+              <span className="ops-health-ok">{stats.sold_products ?? 0}</span>
             </div>
             <div className="ops-stack-row">
-              <span>Daraja M-Pesa</span>
-              <span className="ops-health-ok">Ready</span>
+              <span>Pending M-Pesa</span>
+              <span className="ops-health-ok">{pendingPaymentsCount}</span>
             </div>
           </div>
         </div>
@@ -330,31 +336,31 @@ export default function AdminDashboard() {
         <div className="ops-sidebar-footer">
           <button type="button" onClick={handleExportCsv} className="ops-side-action">
             <i className="bi bi-download"></i>
-            Export M-Pesa CSV
+            Export CSV
           </button>
           <button type="button" onClick={loadDashboard} className="ops-side-action">
             <i className={`bi bi-arrow-clockwise ${loading ? 'spin' : ''}`}></i>
-            {loading ? 'Syncing...' : 'Refresh Telemetry'}
+            {loading ? 'Refreshing...' : 'Refresh'}
           </button>
           <Link to="/products" className="ops-side-action subtle">
             <i className="bi bi-arrow-left"></i>
-            Back to Storefront
+            Back to Site
           </Link>
         </div>
       </aside>
 
-      {/* ─── Main Operations Workspace ─── */}
+      {/* ─── Main Workspace ─── */}
       <div className="ops-main">
-        {/* Top Command Header */}
+        {/* Top Header */}
         <header className="ops-topbar">
           <div>
-            <div className="ops-eyebrow">CAMPUSTRADE OPERATIONS CONSOLE</div>
+            <div className="ops-eyebrow">{todayLabel}</div>
             <h1 className="ops-page-title">
-              {activeView === 'overview' && 'Command Center'}
-              {activeView === 'inventory' && 'Inventory Control'}
-              {activeView === 'payments' && 'M-Pesa Reconciliation Ledger'}
-              {activeView === 'users' && 'Student Directory'}
-              {activeView === 'messages' && 'Student Support Inbox'}
+              {activeView === 'overview' && 'Overview'}
+              {activeView === 'inventory' && 'Marketplace Listings'}
+              {activeView === 'payments' && 'M-Pesa Payments'}
+              {activeView === 'users' && 'Students'}
+              {activeView === 'messages' && 'Student Messages'}
             </h1>
           </div>
 
@@ -363,7 +369,7 @@ export default function AdminDashboard() {
               <i className="bi bi-filetype-csv me-1"></i> Export CSV
             </button>
             <button type="button" onClick={loadDashboard} className="btn btn-sm btn-success fw-semibold">
-              <i className="bi bi-arrow-clockwise me-1"></i> Sync Live
+              <i className="bi bi-arrow-clockwise me-1"></i> Refresh
             </button>
           </div>
         </header>
@@ -393,16 +399,16 @@ export default function AdminDashboard() {
         {/* ════════════════ VIEW 1: COMMAND CENTER OVERVIEW ════════════════ */}
         {activeView === 'overview' && (
           <div className="d-flex flex-column gap-4">
-            {/* Smart Price-Outlier Moderation Guard */}
+            {/* Price Check Moderation Alert */}
             {flaggedListings.length > 0 && (
-              <section className="ops-alert-radar" aria-label="Smart moderation alerts">
+              <section className="ops-alert-radar" aria-label="Listings flagged for review">
                 <div className="d-flex align-items-center gap-2 mb-2">
                   <span className="ops-radar-badge">
-                    <i className="bi bi-shield-exclamation me-1"></i>
-                    MODERATION RADAR
+                    <i className="bi bi-exclamation-circle me-1"></i>
+                    NEEDS REVIEW
                   </span>
                   <span className="fw-bold small" style={{ color: '#7c2d12' }}>
-                    {flaggedListings.length} listing{flaggedListings.length > 1 ? 's' : ''} flagged for price anomaly review
+                    {flaggedListings.length} listing{flaggedListings.length > 1 ? 's' : ''} with an unusually high price
                   </span>
                 </div>
                 <div className="d-flex flex-column gap-2">
@@ -451,7 +457,7 @@ export default function AdminDashboard() {
                 <section className="ops-hero-card">
                   <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3 mb-4">
                     <div>
-                      <div className="ops-hero-kicker">M-PESA FINANCIAL PULSE</div>
+                      <div className="ops-hero-kicker">M-PESA REVENUE</div>
                       <div className="ops-hero-amount">{formatKsh(stats.paid_revenue)}</div>
                       <div className="ops-hero-sub">
                         Confirmed across {analytics.paid_count || 0} of {stats.total_transactions || 0} STK prompts
@@ -657,10 +663,8 @@ export default function AdminDashboard() {
               <div className="col-lg-5">
                 <section className="ops-panel h-100">
                   <div className="d-flex justify-content-between align-items-center mb-3">
-                    <h2 className="ops-panel-title mb-0">Live Campus Feed</h2>
-                    <span className="badge rounded-pill" style={{ background: '#dcfce7', color: '#166534' }}>
-                      Real-Time
-                    </span>
+                    <h2 className="ops-panel-title mb-0">Recent Activity</h2>
+                    <span className="small text-secondary">Latest {activityFeed.length} events</span>
                   </div>
 
                   {activityFeed.length === 0 ? (
