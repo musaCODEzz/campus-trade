@@ -149,15 +149,6 @@ export const contactService = {
 
 // ─── M-Pesa Service ───
 export const mpesaService = {
-  // POST /api/mpesa/stk-push/
-  sendStkPush: async (productId, phoneNumber) => {
-    const res = await api.post('/mpesa/stk-push/', {
-      product_id: productId,
-      phone_number: phoneNumber,
-    });
-    return res.data;
-  },
-
   // GET /api/mpesa/status/:checkoutRequestId/
   checkStatus: async (checkoutRequestId) => {
     const res = await api.get(`/mpesa/status/${checkoutRequestId}/`);
@@ -196,15 +187,6 @@ export const cartService = {
   // DELETE /api/cart/
   clearCart: async () => {
     const res = await api.delete('/cart/');
-    return res.data;
-  },
-
-  // POST /api/cart/checkout/
-  checkout: async (phoneNumber, channel = 'CART') => {
-    const res = await api.post('/cart/checkout/', {
-      phone_number: phoneNumber,
-      channel,
-    });
     return res.data;
   },
 };

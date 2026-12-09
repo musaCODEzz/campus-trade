@@ -484,26 +484,25 @@ export default function AdminDashboard() {
                 <section className="ops-hero-card">
                   <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3 mb-4">
                     <div>
-                      <div className="ops-hero-kicker">M-PESA REVENUE</div>
-                      <div className="ops-hero-amount">{formatKsh(stats.paid_revenue)}</div>
+                      <div className="ops-hero-kicker">SEMESTER PASS REVENUE</div>
+                      <div className="ops-hero-amount">{formatKsh(analytics.pass_revenue)}</div>
                       <div className="ops-hero-sub">
-                        Confirmed across {analytics.paid_count || 0} of {stats.total_transactions || 0} STK prompts
-                        ({analytics.conversion_rate ?? 0}% completion)
+                        {analytics.active_passes_count || 0} active Semester Pass{(analytics.active_passes_count || 0) === 1 ? '' : 'es'} &middot; Ksh 150 / 4 months
                       </div>
                     </div>
 
                     <div className="ops-hero-metrics">
                       <div className="ops-hero-mini">
-                        <span>Semester Passes</span>
-                        <strong>{formatKsh(analytics.pass_revenue)}</strong>
+                        <span>Total M-Pesa Logged</span>
+                        <strong>{formatKsh(stats.paid_revenue)}</strong>
                       </div>
                       <div className="ops-hero-mini">
                         <span>Active Inventory</span>
                         <strong>{formatKsh(analytics.inventory_value)}</strong>
                       </div>
                       <div className="ops-hero-mini">
-                        <span>Pending Payouts</span>
-                        <strong>{formatKsh(analytics.pending_payouts_total)}</strong>
+                        <span>Students</span>
+                        <strong>{stats.total_users ?? 0}</strong>
                       </div>
                     </div>
                   </div>

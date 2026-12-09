@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { chatService, mpesaService } from '../services/api';
+import { authService, chatService, mpesaService } from '../services/api';
 import { useCart } from '../context/useCart';
 
 function renderFormattedText(text) {
@@ -44,7 +44,7 @@ function ChatPaymentTracker({ payment, onPaid }) {
         if (res.status === 'PAID') {
           setPhase('paid');
           setReceipt(res.mpesa_receipt_number || 'CONFIRMED');
-          setDetail('Payment received! Item(s) marked as SOLD.');
+          setDetail('Semester Pass activated for 4 months! You can now post unlimited listings.');
           clearInterval(interval);
           if (onPaidRef.current) onPaidRef.current();
         } else if (res.status === 'FAILED') {
@@ -77,7 +77,7 @@ function ChatPaymentTracker({ payment, onPaid }) {
           {phase === 'paid' && (
             <>
               <i className="bi bi-check-circle-fill"></i>
-              M-Pesa Payment Confirmed
+              Semester Pass Unlocked!
             </>
           )}
           {phase === 'failed' && (
@@ -109,9 +109,9 @@ const INITIAL_MESSAGES = [
   {
     id: 'welcome',
     role: 'bot',
-    text: "Hi! I'm **CampusBot** — your CampusTrade shopping & M-Pesa assistant. Ask me for textbooks, electronics, or items under your budget, add items to your cart, or type an item + your M-Pesa phone number to pay right here!",
+    text: "Hi! I'm **CampusBot**. Ask me to search listings by budget or category, save items to your Cart, or unlock your **Ksh 150 Semester Pass (4 months)** via M-Pesa so you can post 3+ items!",
     products: [],
-    suggestions: ['Show all items', 'Items under Ksh 2000', 'Cheapest items', 'Show my cart'],
+    suggestions: ['Show all items', 'Items under Ksh 2000', 'Unlock Semester Pass (Ksh 150)', 'Show my cart'],
   },
 ];
 
@@ -124,7 +124,7 @@ export default function CampusBot({ user }) {
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
-  const [pendingProductId, setPendingProductId] = useState(null);
+  const [pendingAction, setPendingAction] = useState(null);
 
   const endRef = useRef(null);
   const inputRef = useRef(null);
@@ -146,7 +146,6 @@ export default function CampusBot({ user }) {
     }
   }, [open]);
 
-  // Hide floating chat on dedicated Admin Ops Command Center
   if (location.pathname.startsWith('/admin')) {
     return null;
   }
@@ -156,7 +155,7 @@ export default function CampusBot({ user }) {
     if (!text || sending) return;
 
     const effectivePending =
-      overridePending !== undefined ? overridePending : pendingProductId;
+      overridePending !== undefined ? overridePending : pendingAction;
 
     const userMsg = {
       id: nextId('user'),
@@ -172,7 +171,7 @@ export default function CampusBot({ user }) {
       if (res.cart_updated) {
         refreshCart();
       }
-      setPendingProductId(res.pending_product_id ?? null);
+      setPendingAction(res.pending_product_id ?? null);
 
       const botMsg = {
         id: nextId('bot'),
@@ -213,44 +212,16 @@ export default function CampusBot({ user }) {
     }
     const res = await addToCart(product.id);
     if (res.ok) {
-      setPendingProductId('cart');
       setMessages((prev) => [
         ...prev,
         {
           id: nextId('bot-cart'),
           role: 'bot',
-          text: `Added **${product.title}** (Ksh ${product.price}) to your Campus Cart! Reply with your M-Pesa phone number (e.g. \`0712345678\`) to pay for your cart right here, or open your Cart drawer.`,
-          suggestions: ['Pay for my cart with M-Pesa', 'Show my cart'],
+          text: `Saved **${product.title}** (Ksh ${product.price}) to your Campus Cart! Open your Cart anytime to review items and email sellers directly.`,
+          suggestions: ['Show my cart', 'Show all items'],
         },
       ]);
     }
-  };
-
-  const handleCardQuickPay = (product) => {
-    if (!user) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: nextId('bot-auth'),
-          role: 'bot',
-          intent: 'auth_required',
-          text: `Please log in first to pay **Ksh ${product.price}** for **${product.title}** via M-Pesa.`,
-          suggestions: ['Show all items'],
-        },
-      ]);
-      return;
-    }
-    setPendingProductId(product.id);
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: nextId('bot-pay'),
-        role: 'bot',
-        text: `Ready to pay **Ksh ${product.price}** for **${product.title}** via Safaricom M-Pesa! Enter your Safaricom number below (e.g. \`0712345678\`) and I'll send the PIN prompt straight to your phone.`,
-        suggestions: ['Show my cart'],
-      },
-    ]);
-    inputRef.current?.focus();
   };
 
   const lastBotMsg = [...messages].reverse().find((m) => m.role === 'bot');
@@ -276,7 +247,7 @@ export default function CampusBot({ user }) {
                   CampusBot
                 </h2>
                 <div className="ct-bot-status">
-                  Search items &amp; pay with M-Pesa
+                  Search items &amp; unlock Semester Pass
                 </div>
               </div>
             </div>
@@ -367,14 +338,14 @@ export default function CampusBot({ user }) {
                                 <i className={`bi ${alreadyInCart ? 'bi-bag-check-fill' : 'bi-bag-plus'} me-1`}></i>
                                 {alreadyInCart ? 'In Cart' : '+ Cart'}
                               </button>
-                              <button
-                                type="button"
-                                className="ct-bot-mini-btn solid flex-grow-1"
-                                onClick={() => handleCardQuickPay(prod)}
+                              <Link
+                                to={`/products/${prod.id}`}
+                                onClick={() => setOpen(false)}
+                                className="ct-bot-mini-btn solid flex-grow-1 text-center text-decoration-none"
                               >
-                                <i className="bi bi-phone me-1"></i>
-                                Pay M-Pesa
-                              </button>
+                                <i className="bi bi-eye me-1"></i>
+                                View Item
+                              </Link>
                             </div>
                           </div>
                         );
@@ -382,9 +353,15 @@ export default function CampusBot({ user }) {
                     </div>
                   )}
 
-                  {/* Live M-Pesa STK Push Status Card */}
+                  {/* Live M-Pesa Semester Pass Status Card */}
                   {msg.payment && (
-                    <ChatPaymentTracker payment={msg.payment} onPaid={refreshCart} />
+                    <ChatPaymentTracker
+                      payment={msg.payment}
+                      onPaid={() => {
+                        authService.refreshUser().catch(() => {});
+                        refreshCart();
+                      }}
+                    />
                   )}
                 </div>
               </div>
@@ -425,9 +402,9 @@ export default function CampusBot({ user }) {
               type="text"
               className="ct-bot-input"
               placeholder={
-                pendingProductId
-                  ? 'Enter Safaricom phone (e.g. 0712345678)...'
-                  : 'Ask for items, budget, or pay with M-Pesa...'
+                pendingAction === 'semester_pass'
+                  ? 'Enter Safaricom phone for Ksh 150 Pass (07...)...'
+                  : 'Search items, budget, or unlock Semester Pass...'
               }
               aria-label="Message CampusBot"
               value={input}

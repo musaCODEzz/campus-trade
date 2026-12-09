@@ -7,6 +7,7 @@ from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts_app.models import SEMESTER_PASS_PRICE, SellerProfile, get_seller_quota_status
 from payments_app.models import MpesaTransaction
 from payments_app.mpesa import format_kenyan_phone, initiate_stk_push
 from products_app.models import CartItem, Product
@@ -95,6 +96,7 @@ def serialize_mini_products(products, request):
             'category': item['category'],
             'condition': item['condition'],
             'seller': item['seller'],
+            'seller_email': item.get('seller_email', ''),
             'is_sold': item['is_sold'],
             'image': item['images'][0]['image'] if item.get('images') else None,
         }
@@ -129,7 +131,6 @@ def find_matching_products(text, limit=6):
         if any(tok in synonyms for tok in meaningful):
             matched_categories.append(cat_code)
 
-    # First try exact keyword matching on title/description
     if meaningful:
         text_q = Q()
         for tok in meaningful:
@@ -141,7 +142,6 @@ def find_matching_products(text, limit=6):
         else:
             combined_qs = keyword_qs
 
-        # Prefer items matching the most meaningful keywords in title/description
         candidates = list(combined_qs.distinct())
         if candidates:
             def relevance_score(prod):
@@ -159,10 +159,8 @@ def find_matching_products(text, limit=6):
                 candidates.sort(key=lambda p: (-relevance_score(p), -p.created_at.timestamp()))
             return candidates[:limit], min_price, max_price
 
-        # If specific keywords matched nothing, return empty rather than random noise
         return [], min_price, max_price
 
-    # No specific keywords: browse / sort / price-only query
     if any(w in lower for w in ('cheapest', 'lowest', 'affordable', 'cheap')):
         qs = qs.order_by('price')
     elif any(w in lower for w in ('expensive', 'highest', 'premium')):
@@ -176,15 +174,17 @@ def find_matching_products(text, limit=6):
 def maybe_polish_with_gemini(user_message, fallback_reply, products_summary):
     """
     Optional conversational polish using Google Gemini API when GEMINI_API_KEY is configured.
-    All prices, products, cart updates, and M-Pesa calls remain 100% grounded in Django ORM.
+    All prices, products, cart updates, and M-Pesa Pass calls remain 100% grounded in Django ORM.
     """
     api_key = os.getenv('GEMINI_API_KEY')
     if not api_key:
         return fallback_reply, 'smart-local'
 
     prompt = (
-        "You are CampusBot, the concise friendly AI shopping assistant for CampusTrade (a Kenyan university student marketplace). "
-        "Rewrite the factual assistant response below in 1-2 natural, helpful sentences. "
+        "You are CampusBot, the concise friendly shopping assistant for CampusTrade (a Kenyan university student marketplace). "
+        "Note: CampusTrade's only platform payment is the Ksh 150 Semester Pass (for students posting 3+ items over 4 months); "
+        "buyers pay sellers directly face-to-face on campus. "
+        "Rewrite the factual response below in 1-2 natural, helpful sentences. "
         "NEVER invent products, NEVER change any Ksh prices or counts, and keep it concise.\n\n"
         f"Student message: {user_message}\n"
         f"Grounded items: {products_summary}\n"
@@ -216,21 +216,24 @@ def maybe_polish_with_gemini(user_message, fallback_reply, products_summary):
 class CampusBotAPIView(APIView):
     """
     POST /api/chat/
-    Agentic shopping & M-Pesa checkout assistant wired directly to PostgreSQL, Cart, and Daraja.
+    Shopping & Semester Pass assistant wired directly to PostgreSQL, Cart, and Daraja STK Push.
+    M-Pesa inside CampusBot unlocks the Ksh 150 Semester Pass (4 months) for posting 3+ items,
+    while buyers pay item sellers directly when meeting on campus.
     """
     permission_classes = [permissions.AllowAny]
 
-    def _trigger_mpesa_for_products(self, request, products, formatted_phone):
-        total_amount = sum((p.price for p in products), Decimal('0.00'))
-        label = products[0].title if len(products) == 1 else f"{len(products)} cart items"
-        ref = f"CT-{products[0].id}" if len(products) == 1 else f"CT-BOT-{request.user.id}"
+    def _trigger_semester_pass_stk(self, request, formatted_phone):
+        profile, _ = SellerProfile.objects.get_or_create(user=request.user)
+        if profile.has_active_pass:
+            expiry = profile.pass_expires_at.strftime('%b %d, %Y')
+            return None, f'Your Semester Pass is already active until {expiry} — you already have unlimited listings!'
 
         try:
             daraja_res = initiate_stk_push(
                 phone=formatted_phone,
-                amount=total_amount,
-                account_reference=ref,
-                transaction_desc='CampusBot Pay',
+                amount=SEMESTER_PASS_PRICE,
+                account_reference=f'CT-PASS-{request.user.id}',
+                transaction_desc='Semester Pass',
             )
         except ValueError as err:
             return None, str(err)
@@ -240,29 +243,29 @@ class CampusBotAPIView(APIView):
         if daraja_res.get('ResponseCode') != '0':
             return None, daraja_res.get('ResponseDescription', 'Safaricom rejected the STK Push request.')
 
-        primary = products[0]
         txn = MpesaTransaction.objects.create(
-            product=primary if len(products) == 1 else None,
-            seller=primary.seller,
+            product=None,
+            seller=request.user,
             buyer=request.user,
             buyer_phone=formatted_phone,
-            amount=total_amount,
-            channel='CHATBOT',
+            amount=SEMESTER_PASS_PRICE,
+            channel='PASS',
+            payout_status='NOT_REQUIRED',
             merchant_request_id=daraja_res.get('MerchantRequestID', ''),
             checkout_request_id=daraja_res['CheckoutRequestID'],
             status='PENDING',
             result_desc=daraja_res.get('CustomerMessage', ''),
         )
-        txn.items.set(products)
 
         return {
             'transaction_id': txn.id,
             'checkout_request_id': txn.checkout_request_id,
-            'amount': f'{total_amount:.2f}',
+            'amount': f'{SEMESTER_PASS_PRICE:.2f}',
             'phone': formatted_phone,
-            'product_title': label,
-            'item_count': len(products),
-            'customer_message': daraja_res.get('CustomerMessage', 'Check your phone to enter M-Pesa PIN.'),
+            'product_title': 'Semester Pass (4 Months)',
+            'customer_message': daraja_res.get(
+                'CustomerMessage', 'Check your phone to pay Ksh 150 and unlock unlimited listings.'
+            ),
         }, None
 
     def post(self, request):
@@ -279,116 +282,76 @@ class CampusBotAPIView(APIView):
         phone = extract_phone(message)
         is_authenticated = bool(request.user and request.user.is_authenticated)
 
-        # ── 1. M-PESA PAYMENT INTENT (phone provided, or user explicitly asks to pay/buy/checkout) ──
-        wants_pay = any(
-            kw in lower
-            for kw in ('pay', 'buy', 'checkout', 'stk', 'mpesa', 'm-pesa', 'purchase')
-        ) or (phone is not None)
+        pass_keywords = (
+            'semester pass', 'pass', 'upgrade', 'limit', 'quota', 'unlimited',
+            '3rd', 'third', '150', 'plan', 'fee', 'unlock', 'subscription',
+        )
+        asks_about_pass = any(kw in lower for kw in pass_keywords)
+        asks_to_pay_item = any(
+            kw in lower for kw in ('pay', 'buy', 'checkout', 'mpesa', 'm-pesa', 'stk', 'purchase')
+        )
 
-        if wants_pay:
+        # ── 1. SEMESTER PASS UPGRADE / IN-CHAT M-PESA STK PUSH (KSH 150) ──
+        if asks_about_pass or (phone is not None and (pending_product_id == 'semester_pass' or not asks_to_pay_item)) or (asks_to_pay_item and pending_product_id == 'semester_pass'):
             if not is_authenticated:
                 return Response({
-                    'reply': 'Please log in to your student account first so I can link your M-Pesa payment and receipt safely.',
+                    'reply': 'Log in to your student account first so I can check your listing quota and activate your **Ksh 150 Semester Pass** via M-Pesa.',
                     'intent': 'auth_required',
                     'products': [],
                     'cart_updated': False,
                     'payment': None,
-                    'pending_product_id': pending_product_id,
+                    'pending_product_id': 'semester_pass',
                     'suggestions': ['Show all items', 'Cheapest items'],
                     'engine': 'smart-local',
                 })
 
-            target_products = []
-            paying_cart = 'cart' in lower or pending_product_id == 'cart'
-
-            if paying_cart:
-                CartItem.objects.filter(user=request.user, product__is_sold=True).delete()
-                cart_items = list(
-                    CartItem.objects.filter(user=request.user, product__is_sold=False)
-                    .select_related('product', 'product__seller')
-                    .prefetch_related('product__images')
-                )
-                target_products = [ci.product for ci in cart_items]
-                if not target_products:
-                    return Response({
-                        'reply': 'Your Campus Cart is currently empty! Ask me to search for an item or add one to your cart first.',
-                        'intent': 'view_cart',
-                        'products': [],
-                        'cart_updated': False,
-                        'payment': None,
-                        'pending_product_id': None,
-                        'suggestions': ['Show all items', 'Items under Ksh 2000'],
-                        'engine': 'smart-local',
-                    })
-            else:
-                # Try explicit pending_product_id first if message is just a phone number or short confirmation
-                matched_from_text, _, _ = find_matching_products(message, limit=3)
-                if pending_product_id and str(pending_product_id).isdigit():
-                    pending_prod = Product.objects.filter(id=int(pending_product_id), is_sold=False).first()
-                    if pending_prod and (phone is not None or not matched_from_text):
-                        target_products = [pending_prod]
-
-                if not target_products and matched_from_text:
-                    target_products = [matched_from_text[0]]
-
-                # If user only typed a phone number (or "pay now") with no named product, fall back to their Cart
-                if not target_products:
-                    CartItem.objects.filter(user=request.user, product__is_sold=True).delete()
-                    cart_items = list(
-                        CartItem.objects.filter(user=request.user, product__is_sold=False)
-                        .select_related('product', 'product__seller')
-                    )
-                    if cart_items:
-                        target_products = [ci.product for ci in cart_items]
-                        paying_cart = True
-
-            if not target_products:
-                top_items, _, _ = find_matching_products('cheapest', limit=4)
+            quota = get_seller_quota_status(request.user)
+            if quota['has_semester_pass']:
+                expiry = quota['pass_expires_at'].strftime('%b %d, %Y')
                 return Response({
-                    'reply': 'Which item would you like to pay for via M-Pesa? Tap "Pay M-Pesa" on any item below, or tell me the item name and your phone number (e.g. "Pay for Log Table Book 0712345678").',
-                    'intent': 'mpesa_select_item',
-                    'products': serialize_mini_products(top_items, request),
+                    'reply': f'Your **Semester Pass** is already active until **{expiry}**! You can post unlimited listings.',
+                    'intent': 'semester_pass_status',
+                    'products': [],
                     'cart_updated': False,
                     'payment': None,
                     'pending_product_id': None,
-                    'suggestions': ['Show my cart', 'Cheapest items'],
+                    'suggestions': ['Show all items', 'Show my cart'],
                     'engine': 'smart-local',
                 })
 
-            # We have target product(s) — check if phone number was supplied
             if not phone:
-                total = sum((p.price for p in target_products), Decimal('0.00'))
-                label = target_products[0].title if len(target_products) == 1 else f'{len(target_products)} items in your cart'
-                next_pending = 'cart' if paying_cart else target_products[0].id
                 return Response({
-                    'reply': f'Ready to send an M-Pesa STK Push of **Ksh {total:.2f}** for **{label}**! Just reply with your Safaricom phone number (e.g. `0712345678`).',
-                    'intent': 'mpesa_need_phone',
-                    'products': serialize_mini_products(target_products, request),
+                    'reply': (
+                        f"You are currently on the **Free Plan** ({quota['active_listings']} of {quota['free_limit']} free active listings used). "
+                        f"Your **Semester Pass (Ksh {quota['pass_price']} for 4 months)** unlocks unlimited listings!\n\n"
+                        "Reply with your Safaricom M-Pesa number (e.g. `0712345678`) and I'll send the **Ksh 150 STK Push** straight to your phone."
+                    ),
+                    'intent': 'semester_pass_need_phone',
+                    'products': [],
                     'cart_updated': False,
                     'payment': None,
-                    'pending_product_id': next_pending,
-                    'suggestions': ['Show my cart', 'Show all items'],
+                    'pending_product_id': 'semester_pass',
+                    'suggestions': ['Show all items', 'Show my cart'],
                     'engine': 'smart-local',
                 })
 
-            # Execute REAL Safaricom Daraja STK Push!
-            payment_payload, err = self._trigger_mpesa_for_products(request, target_products, phone)
+            payment_payload, err = self._trigger_semester_pass_stk(request, phone)
             if err:
                 return Response({
-                    'reply': f'I could not send the M-Pesa prompt: {err}',
+                    'reply': f'I could not send the Ksh 150 Semester Pass prompt: {err}',
                     'intent': 'mpesa_error',
-                    'products': serialize_mini_products(target_products, request),
+                    'products': [],
                     'cart_updated': False,
                     'payment': None,
-                    'pending_product_id': 'cart' if paying_cart else target_products[0].id,
-                    'suggestions': ['Retry payment', 'Show my cart'],
+                    'pending_product_id': 'semester_pass',
+                    'suggestions': ['Show my plan', 'Show all items'],
                     'engine': 'smart-local',
                 })
 
             return Response({
                 'reply': (
-                    f"M-Pesa STK Push sent to **{phone}** for **Ksh {payment_payload['amount']}** "
-                    f"({payment_payload['product_title']}). Check your phone and enter your M-Pesa PIN — I'll confirm your receipt right here automatically!"
+                    f"M-Pesa STK Push sent to **{phone}** for **Ksh 150.00** (CampusTrade 4-Month Semester Pass). "
+                    "Enter your M-Pesa PIN on your phone — I'll unlock your unlimited listings right here automatically!"
                 ),
                 'intent': 'mpesa_payment',
                 'products': [],
@@ -399,8 +362,42 @@ class CampusBotAPIView(APIView):
                 'engine': 'smart-local',
             })
 
-        # ── 2. ADD TO CART INTENT ──
-        if ('add' in lower or 'put' in lower) and 'cart' in lower:
+        # ── 2. ITEM PAYMENT EXPLANATION (NO PLATFORM ESCROW — DIRECT CAMPUS DEAL) ──
+        if asks_to_pay_item:
+            matched, _, _ = find_matching_products(message, limit=3)
+            if matched:
+                top = matched[0]
+                return Response({
+                    'reply': (
+                        f"CampusTrade lets you trade directly with fellow students with **0% buyer fees** — you meet **@{top.seller}** "
+                        f"on campus, inspect **{top.title}** (Ksh {top.price}), and pay them directly in person!\n\n"
+                        "Want to sell 3+ items yourself? Ask me to **Unlock Semester Pass (Ksh 150)** via M-Pesa."
+                    ),
+                    'intent': 'direct_meetup_info',
+                    'products': serialize_mini_products(matched, request),
+                    'cart_updated': False,
+                    'payment': None,
+                    'pending_product_id': None,
+                    'suggestions': ['Unlock Semester Pass (Ksh 150)', 'Show my cart', 'Show all items'],
+                    'engine': 'smart-local',
+                })
+
+            return Response({
+                'reply': (
+                    "CampusTrade doesn't hold item money — buyers meet sellers on campus and pay them directly after inspecting the item. "
+                    "The only M-Pesa fee on CampusTrade is our **Ksh 150 Semester Pass** if you want to post 3 or more active listings (for 4 months)!"
+                ),
+                'intent': 'direct_meetup_info',
+                'products': [],
+                'cart_updated': False,
+                'payment': None,
+                'pending_product_id': None,
+                'suggestions': ['Unlock Semester Pass (Ksh 150)', 'Show all items', 'Show my cart'],
+                'engine': 'smart-local',
+            })
+
+        # ── 3. ADD TO CART / SAVED LIST INTENT ──
+        if ('add' in lower or 'put' in lower or 'save' in lower) and ('cart' in lower or 'bag' in lower or 'list' in lower):
             if not is_authenticated:
                 return Response({
                     'reply': 'Log in first so I can save items to your Campus Cart!',
@@ -416,7 +413,7 @@ class CampusBotAPIView(APIView):
             matched, _, _ = find_matching_products(message, limit=1)
             if not matched:
                 return Response({
-                    'reply': 'I could not match that item in the active listings. Tell me the product name (e.g. "Add Casio calculator to my cart") or click "+ Cart" on any item card.',
+                    'reply': 'Tell me the exact product name you want to save (e.g. "Add Casio calculator to my cart") or click the bag icon on any listing card.',
                     'intent': 'add_to_cart',
                     'products': [],
                     'cart_updated': False,
@@ -431,21 +428,21 @@ class CampusBotAPIView(APIView):
             cart_items = list(CartItem.objects.filter(user=request.user, product__is_sold=False).select_related('product'))
             total = sum((ci.product.price for ci in cart_items), Decimal('0.00'))
             return Response({
-                'reply': f'Added **{product.title}** (Ksh {product.price}) to your Campus Cart! You now have {len(cart_items)} item(s) totaling **Ksh {total:.2f}**. Want to pay for your cart with M-Pesa?',
+                'reply': f'Saved **{product.title}** (Ksh {product.price}) to your Campus Cart! You have {len(cart_items)} saved item(s) totaling **Ksh {total:.2f}**.',
                 'intent': 'add_to_cart',
                 'products': serialize_mini_products([product], request),
                 'cart_updated': True,
                 'payment': None,
-                'pending_product_id': 'cart',
-                'suggestions': ['Pay for my cart with M-Pesa', 'Show my cart', 'Show more items'],
+                'pending_product_id': None,
+                'suggestions': ['Show my cart', 'Unlock Semester Pass (Ksh 150)', 'Show more items'],
                 'engine': 'smart-local',
             })
 
-        # ── 3. VIEW CART INTENT ──
+        # ── 4. VIEW CART INTENT ──
         if 'cart' in lower or 'basket' in lower:
             if not is_authenticated:
                 return Response({
-                    'reply': 'Please log in to view your Campus Cart and check out via M-Pesa.',
+                    'reply': 'Please log in to view your saved Campus Cart items.',
                     'intent': 'auth_required',
                     'products': [],
                     'cart_updated': False,
@@ -463,48 +460,47 @@ class CampusBotAPIView(APIView):
             )
             if not cart_items:
                 return Response({
-                    'reply': 'Your Campus Cart is empty right now. Ask me for textbooks, electronics, or items under a budget and I will find great deals!',
+                    'reply': 'Your Campus Cart is empty right now. Ask me for textbooks, electronics, or items under a budget and I will find great campus deals!',
                     'intent': 'view_cart',
                     'products': [],
                     'cart_updated': False,
                     'payment': None,
                     'pending_product_id': None,
-                    'suggestions': ['Show all items', 'Items under Ksh 2000', 'Cheapest items'],
+                    'suggestions': ['Show all items', 'Items under Ksh 2000', 'Unlock Semester Pass (Ksh 150)'],
                     'engine': 'smart-local',
                 })
 
             prods = [ci.product for ci in cart_items]
             total = sum((p.price for p in prods), Decimal('0.00'))
             return Response({
-                'reply': f'You have **{len(prods)} item(s)** in your Campus Cart totaling **Ksh {total:.2f}**. Reply with your M-Pesa number (e.g. `0712345678`) whenever you are ready to pay!',
+                'reply': f'You have **{len(prods)} saved item(s)** in your Campus Cart (estimated total **Ksh {total:.2f}**). Open any item or tap Contact Seller to meet on campus!',
                 'intent': 'view_cart',
                 'products': serialize_mini_products(prods, request),
                 'cart_updated': False,
                 'payment': None,
-                'pending_product_id': 'cart',
-                'suggestions': ['Pay for my cart with M-Pesa', 'Show all items'],
+                'pending_product_id': None,
+                'suggestions': ['Unlock Semester Pass (Ksh 150)', 'Show all items'],
                 'engine': 'smart-local',
             })
 
-        # ── 4. GREETING / HELP INTENT ──
+        # ── 5. GREETING / HELP INTENT ──
         if re.fullmatch(r'(hi|hello|hey|sasa|niaje|mambo|help|start|what can you do\??)', lower):
             active_count = Product.objects.filter(is_sold=False).count()
             return Response({
                 'reply': (
-                    f"Hey! I'm **CampusBot**, your CampusTrade shopping & M-Pesa assistant. "
-                    f"There are **{active_count} active student listings** right now. "
-                    "Ask me to search products by budget or category, add items to your cart, or type an item + your M-Pesa phone number to pay right inside this chat!"
+                    f"Hey! I'm **CampusBot**. There are **{active_count} active student listings** on CampusTrade right now.\n\n"
+                    "I can help you search items by category or budget, save them to your Cart, or pay for your **Ksh 150 Semester Pass** via M-Pesa (to unlock 3+ listings for 4 months)!"
                 ),
                 'intent': 'greeting',
                 'products': [],
                 'cart_updated': False,
                 'payment': None,
                 'pending_product_id': None,
-                'suggestions': ['Show all items', 'Items under Ksh 2000', 'Cheapest items', 'Show my cart'],
+                'suggestions': ['Show all items', 'Items under Ksh 2000', 'Unlock Semester Pass (Ksh 150)', 'Show my cart'],
                 'engine': 'smart-local',
             })
 
-        # ── 5. LIVE DATABASE PRODUCT SEARCH INTENT ──
+        # ── 6. LIVE DATABASE PRODUCT SEARCH INTENT ──
         matched_products, min_price, max_price = find_matching_products(message, limit=6)
         if not matched_products:
             fallback_prods = list(
@@ -514,13 +510,13 @@ class CampusBotAPIView(APIView):
                 .order_by('price')[:3]
             )
             return Response({
-                'reply': f'I did not find an exact match for "{message}" in our active listings. Here are a few affordable campus deals currently available:',
+                'reply': f'I did not find an exact match for "{message}" in active listings. Here are a few affordable campus items available right now:',
                 'intent': 'search_empty',
                 'products': serialize_mini_products(fallback_prods, request),
                 'cart_updated': False,
                 'payment': None,
                 'pending_product_id': None,
-                'suggestions': ['Show all items', 'Textbooks', 'Electronics', 'Hostel gear'],
+                'suggestions': ['Show all items', 'Textbooks', 'Electronics', 'Unlock Semester Pass (Ksh 150)'],
                 'engine': 'smart-local',
             })
 
@@ -533,8 +529,8 @@ class CampusBotAPIView(APIView):
             budget_note = f' above Ksh {min_price:.0f}'
 
         base_reply = (
-            f"I found **{len(matched_products)} active listing(s)**{budget_note} matching your search. "
-            "Tap **+ Cart** or **Pay M-Pesa** on any item below!"
+            f"I found **{len(matched_products)} active listing(s)**{budget_note}. "
+            "Tap **+ Cart** to save an item or **Contact Seller** to arrange an on-campus meetup!"
         )
         summary_str = ', '.join(f"{p.title} (Ksh {p.price})" for p in matched_products)
         final_reply, engine = maybe_polish_with_gemini(message, base_reply, summary_str)
@@ -545,7 +541,7 @@ class CampusBotAPIView(APIView):
             'products': serialize_mini_products(matched_products, request),
             'cart_updated': False,
             'payment': None,
-            'pending_product_id': matched_products[0].id if len(matched_products) == 1 else None,
-            'suggestions': ['Cheapest items', 'Show my cart', 'Items under Ksh 2000'],
+            'pending_product_id': None,
+            'suggestions': ['Cheapest items', 'Show my cart', 'Unlock Semester Pass (Ksh 150)'],
             'engine': engine,
         })

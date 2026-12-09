@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { productService, authService } from '../services/api';
 import { getCategoryLabel, getConditionLabel } from '../constants/productOptions';
-import MpesaPromptBox from '../components/MpesaPromptBox';
 import { useCart } from '../context/useCart';
 
 export default function ProductDetail() {
@@ -19,6 +18,7 @@ export default function ProductDetail() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
+  const [togglingSold, setTogglingSold] = useState(false);
 
   useEffect(() => {
     const fetchProduct = async () => {
@@ -55,6 +55,21 @@ export default function ProductDetail() {
     } catch {
       setDeleteError('Could not delete this listing. Please try again.');
       setDeleting(false);
+    }
+  };
+
+  const handleToggleSold = async () => {
+    setTogglingSold(true);
+    setDeleteError(null);
+    try {
+      const updated = await productService.updateProduct(product.id, {
+        is_sold: !product.is_sold,
+      });
+      setProduct(updated);
+    } catch {
+      setDeleteError('Could not update listing status. Please try again.');
+    } finally {
+      setTogglingSold(false);
     }
   };
 
@@ -405,10 +420,47 @@ export default function ProductDetail() {
 
             {isOwner ? (
               <div className="d-flex flex-column gap-2">
-                <MpesaPromptBox
-               product={product}
-               onPaymentSuccess={() => setProduct((prev) => ({ ...prev, is_sold: true }))}
-             />
+                <div
+                  className="p-3 rounded mb-1"
+                  style={{
+                    background: product.is_sold ? '#f1f5f9' : '#f0fdf4',
+                    border: `1px solid ${product.is_sold ? 'var(--border-color)' : '#bbf7d0'}`,
+                  }}
+                >
+                  <div className="d-flex align-items-center justify-content-between mb-2">
+                    <span className="small fw-bold text-uppercase" style={{ color: 'var(--text-secondary)', letterSpacing: '0.6px' }}>
+                      Listing Status
+                    </span>
+                    <span
+                      className="badge"
+                      style={{
+                        backgroundColor: product.is_sold ? '#e2e8f0' : '#dcfce7',
+                        color: product.is_sold ? '#334155' : '#166534',
+                      }}
+                    >
+                      {product.is_sold ? 'Sold' : 'Active'}
+                    </span>
+                  </div>
+                  <p className="small mb-2" style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
+                    {product.is_sold
+                      ? 'This item is hidden from the Marketplace and no longer counts against your 2 free slots.'
+                      : 'Once you meet the buyer and settle in person, mark this item sold to free up a listing slot.'}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={togglingSold}
+                    onClick={handleToggleSold}
+                    className={product.is_sold ? 'btn btn-outline-success btn-sm w-100 fw-semibold' : 'btn btn-success btn-sm w-100 fw-semibold'}
+                  >
+                    <i className={`bi ${product.is_sold ? 'bi-arrow-counterclockwise' : 'bi-check2-circle'} me-1`}></i>
+                    {togglingSold
+                      ? 'Updating...'
+                      : product.is_sold
+                        ? 'Mark as Available Again'
+                        : 'Mark as Sold'}
+                  </button>
+                </div>
+
                 <Link
                   to={`/products/${product.id}/edit`}
                   className="btn-lime w-100 justify-content-center py-3"
