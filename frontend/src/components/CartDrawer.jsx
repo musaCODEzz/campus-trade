@@ -166,20 +166,25 @@ export default function CartDrawer({ user }) {
                         <Link
                           to={`/products/${product.id}`}
                           onClick={handleClose}
-                          className="fw-semibold d-block text-truncate"
-                          style={{ color: 'var(--text-primary)', fontSize: '0.92rem' }}
+                          className="fw-semibold d-block mb-1"
+                          style={{
+                            color: 'var(--text-primary)',
+                            fontSize: '0.92rem',
+                            lineHeight: '1.3',
+                            overflowWrap: 'anywhere',
+                          }}
                         >
                           {product.title}
                         </Link>
                         <div className="small text-secondary">Seller: @{product.seller}</div>
-                        <div className="d-flex align-items-center justify-content-between mt-1">
+                        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-1">
                           <span className="fw-bold" style={{ color: 'var(--accent-lime)', fontSize: '0.95rem' }}>
                             Ksh {product.price}
                           </span>
                           {mailtoHref && (
                             <a
                               href={mailtoHref}
-                              className="small fw-semibold"
+                              className="small fw-semibold text-nowrap"
                               style={{ color: '#0f172a', fontSize: '0.78rem' }}
                             >
                               <i className="bi bi-envelope me-1"></i>Email Seller
@@ -192,7 +197,7 @@ export default function CartDrawer({ user }) {
                         type="button"
                         disabled={busyId === product.id}
                         onClick={() => handleRemove(product.id)}
-                        className="btn btn-sm btn-outline-danger align-self-start"
+                        className="btn btn-sm btn-outline-danger flex-shrink-0"
                         aria-label={`Remove ${product.title} from cart`}
                       >
                         <i className="bi bi-trash"></i>
