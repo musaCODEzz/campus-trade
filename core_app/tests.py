@@ -153,15 +153,27 @@ class CampusBotAPITests(APITestCase):
         self.assertTrue(add_res.data['cart_updated'])
         self.assertEqual(CartItem.objects.filter(user=self.user, product=self.calc).count(), 1)
 
-        # Pay via M-Pesa directly inside chat
-        pay_res = self.client.post(
+        # Item payment intent guides buyers to direct on-campus meetup
+        item_pay_res = self.client.post(
             '/api/chat/',
             {'message': 'pay for Casio calculator with 0719328248'},
             format='json',
         )
-        self.assertEqual(pay_res.status_code, 200)
-        self.assertEqual(pay_res.data['intent'], 'mpesa_payment')
-        self.assertEqual(pay_res.data['payment']['checkout_request_id'], 'ws_CO_BOT_001')
+        self.assertEqual(item_pay_res.status_code, 200)
+        self.assertEqual(item_pay_res.data['intent'], 'direct_meetup_info')
+        mock_stk.assert_not_called()
+
+        # Semester Pass payment inside chat fires real Ksh 150 STK Push
+        pass_pay_res = self.client.post(
+            '/api/chat/',
+            {'message': 'unlock semester pass with 0719328248'},
+            format='json',
+        )
+        self.assertEqual(pass_pay_res.status_code, 200)
+        self.assertEqual(pass_pay_res.data['intent'], 'mpesa_payment')
+        self.assertEqual(pass_pay_res.data['payment']['amount'], '150.00')
+        self.assertEqual(pass_pay_res.data['payment']['checkout_request_id'], 'ws_CO_BOT_001')
         txn = MpesaTransaction.objects.get(checkout_request_id='ws_CO_BOT_001')
-        self.assertEqual(txn.channel, 'CHATBOT')
+        self.assertEqual(txn.channel, 'PASS')
+        self.assertEqual(txn.payout_status, 'NOT_REQUIRED')
         self.assertEqual(txn.buyer, self.user)
