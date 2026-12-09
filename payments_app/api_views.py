@@ -4,7 +4,7 @@ from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from products_app.models import Product
+from products_app.models import CartItem, Product
 from .models import MpesaTransaction
 from .mpesa import format_kenyan_phone, initiate_stk_push
 
@@ -67,11 +67,13 @@ class STKPushAPIView(APIView):
             seller=request.user,
             buyer_phone=formatted_phone,
             amount=product.price,
+            channel='DIRECT',
             merchant_request_id=daraja_res.get('MerchantRequestID', ''),
             checkout_request_id=daraja_res['CheckoutRequestID'],
             status='PENDING',
             result_desc=daraja_res.get('CustomerMessage', ''),
         )
+        transaction.items.add(product)
 
         return Response(
             {
@@ -87,6 +89,7 @@ class MpesaCallbackAPIView(APIView):
     """
     POST /api/mpesa/callback/
     Webhook called by Safaricom after buyer enters or cancels their M-Pesa PIN.
+    Supports both single-item and multi-item cart/chatbot orders.
     """
     permission_classes = [permissions.AllowAny]
 
@@ -133,8 +136,13 @@ class MpesaCallbackAPIView(APIView):
                 transaction.result_desc = result_desc
                 transaction.save()
 
-                transaction.product.is_sold = True
-                transaction.product.save()
+                sold_ids = set(transaction.items.values_list('id', flat=True))
+                if transaction.product_id:
+                    sold_ids.add(transaction.product_id)
+
+                if sold_ids:
+                    Product.objects.filter(id__in=sold_ids).update(is_sold=True)
+                    CartItem.objects.filter(product_id__in=sold_ids).delete()
         else:
             transaction.status = 'FAILED'
             transaction.result_desc = result_desc
@@ -146,7 +154,7 @@ class MpesaCallbackAPIView(APIView):
 class TransactionStatusAPIView(APIView):
     """
     GET /api/mpesa/status/<checkout_request_id>/
-    Polled by React to show live confirmation when buyer completes payment.
+    Polled by React (Direct, Cart, and CampusBot) to show live confirmation.
     """
     permission_classes = [permissions.IsAuthenticated]
 
@@ -156,11 +164,27 @@ class TransactionStatusAPIView(APIView):
             checkout_request_id=checkout_request_id,
         )
 
-        if transaction.seller != request.user and not request.user.is_staff:
+        is_authorized = (
+            transaction.seller == request.user
+            or transaction.buyer == request.user
+            or request.user.is_staff
+        )
+        if not is_authorized:
             return Response(
                 {'error': 'Not authorized to view this transaction.'},
                 status=status.HTTP_403_FORBIDDEN,
             )
+
+        linked_items = list(transaction.items.all())
+        if linked_items:
+            all_sold = all(p.is_sold for p in linked_items)
+            items_count = len(linked_items)
+        elif transaction.product:
+            all_sold = transaction.product.is_sold
+            items_count = 1
+        else:
+            all_sold = transaction.status == 'PAID'
+            items_count = 0
 
         return Response({
             'status': transaction.status,
@@ -168,5 +192,7 @@ class TransactionStatusAPIView(APIView):
             'result_desc': transaction.result_desc,
             'amount': str(transaction.amount),
             'buyer_phone': transaction.buyer_phone,
-            'product_is_sold': transaction.product.is_sold,
+            'channel': transaction.channel,
+            'items_count': items_count,
+            'product_is_sold': all_sold,
         })

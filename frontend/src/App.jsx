@@ -1,7 +1,10 @@
-import { useState } from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { useState, lazy, Suspense } from 'react';
+import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
+import CartDrawer from './components/CartDrawer';
+import CampusBot from './components/CampusBot';
+import CartProvider from './context/CartContext';
 import Home from './pages/Home';
 import About from './pages/About';
 import Contact from './pages/Contact';
@@ -9,36 +12,63 @@ import ProductList from './pages/ProductList';
 import AddProduct from './pages/AddProduct';
 import EditProduct from './pages/EditProduct';
 import ProductDetail from './pages/ProductDetail';
-import AdminDashboard from './pages/AdminDashboard';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import { authService } from './services/api';
+
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+
+function AppLayout({ user, setUser }) {
+  const location = useLocation();
+  const isAdminRoute = location.pathname.startsWith('/admin');
+
+  return (
+    <div className="d-flex flex-column min-vh-100">
+      <Navbar user={user} setUser={setUser} />
+
+      <main className="flex-grow-1">
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/about" element={<About />} />
+          <Route path="/contact" element={<Contact />} />
+          <Route path="/products" element={<ProductList />} />
+          <Route path="/products/add" element={<AddProduct />} />
+          <Route path="/products/:id/edit" element={<EditProduct />} />
+          <Route path="/products/:id" element={<ProductDetail />} />
+          <Route
+            path="/admin"
+            element={
+              <Suspense
+                fallback={
+                  <div className="ops-loading-screen">
+                    <div className="spinner-border" style={{ color: '#16a34a' }} role="status"></div>
+                  </div>
+                }
+              >
+                <AdminDashboard />
+              </Suspense>
+            }
+          />
+          <Route path="/login" element={<Login setUser={setUser} />} />
+          <Route path="/register" element={<Register setUser={setUser} />} />
+        </Routes>
+      </main>
+
+      {!isAdminRoute && <Footer />}
+      <CartDrawer user={user} />
+      <CampusBot user={user} />
+    </div>
+  );
+}
 
 function App() {
   const [user, setUser] = useState(() => authService.getCurrentUser());
 
   return (
     <Router>
-      <div className="d-flex flex-column min-vh-100">
-        <Navbar user={user} setUser={setUser} />
-
-        <main className="flex-grow-1">
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/about" element={<About />} />
-            <Route path="/contact" element={<Contact />} />
-            <Route path="/products" element={<ProductList />} />
-            <Route path="/products/add" element={<AddProduct />} />
-            <Route path="/products/:id/edit" element={<EditProduct />} />
-            <Route path="/products/:id" element={<ProductDetail />} />
-            <Route path="/admin" element={<AdminDashboard />} />
-            <Route path="/login" element={<Login setUser={setUser} />} />
-            <Route path="/register" element={<Register setUser={setUser} />} />
-          </Routes>
-        </main>
-
-        <Footer />
-      </div>
+      <CartProvider user={user}>
+        <AppLayout user={user} setUser={setUser} />
+      </CartProvider>
     </Router>
   );
 }

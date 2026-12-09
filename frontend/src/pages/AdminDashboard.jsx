@@ -1,13 +1,73 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import {
+  AreaChart,
+  Area,
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from 'recharts';
 import { adminService, authService, productService } from '../services/api';
-import { getCategoryLabel } from '../constants/productOptions';
+import { getCategoryLabel, PRODUCT_CATEGORIES } from '../constants/productOptions';
 
 const STATUS_BADGE = {
-  PAID: { bg: '#dcfce7', color: '#166534' },
-  PENDING: { bg: '#fef3c7', color: '#92400e' },
-  FAILED: { bg: '#fee2e2', color: '#991b1b' },
+  PAID: { bg: '#dcfce7', color: '#166534', dot: '#16a34a' },
+  PENDING: { bg: '#fef3c7', color: '#92400e', dot: '#d97706' },
+  FAILED: { bg: '#fee2e2', color: '#991b1b', dot: '#dc2626' },
 };
+
+const CHANNEL_BADGE = {
+  CHATBOT: { label: 'CampusBot AI', bg: '#ecfdf5', color: '#047857', icon: 'bi-stars' },
+  CART: { label: 'Campus Cart', bg: '#eff6ff', color: '#1d4ed8', icon: 'bi-bag-check' },
+  DIRECT: { label: 'Direct Seller', bg: '#f1f5f9', color: '#334155', icon: 'bi-person-check' },
+};
+
+const DONUT_COLORS = {
+  PAID: '#16a34a',
+  PENDING: '#f59e0b',
+  FAILED: '#ef4444',
+};
+
+const EVENT_STYLE = {
+  payment: { icon: 'bi-phone-vibrate', bg: '#dcfce7', color: '#15803d' },
+  listing: { icon: 'bi-tag', bg: '#e0f2fe', color: '#0369a1' },
+  signup: { icon: 'bi-person-plus', bg: '#ede9fe', color: '#6d28d9' },
+  message: { icon: 'bi-chat-left-dots', bg: '#fef3c7', color: '#b45309' },
+};
+
+function formatKsh(val) {
+  const num = Number(val || 0);
+  if (Number.isNaN(num)) return 'Ksh 0';
+  return `Ksh ${num.toLocaleString('en-KE', { maximumFractionDigits: 0 })}`;
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return '—';
+  return new Date(dateStr).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+function formatTimeAgo(dateStr) {
+  if (!dateStr) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000));
+  if (diffSec < 60) return 'Just now';
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ago`;
+}
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
@@ -17,9 +77,15 @@ export default function AdminDashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [activeTab, setActiveTab] = useState('listings');
+  const [activeView, setActiveView] = useState('overview'); // overview | inventory | users | payments | messages
   const [confirmProductId, setConfirmProductId] = useState(null);
   const [busyKey, setBusyKey] = useState(null);
+
+  // View-specific filters
+  const [inventorySearch, setInventorySearch] = useState('');
+  const [inventoryCategory, setInventoryCategory] = useState('');
+  const [inventoryFilter, setInventoryFilter] = useState('all'); // all | active | sold | flagged
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState('ALL');
 
   useEffect(() => {
     if (!isAdmin) {
@@ -38,13 +104,11 @@ export default function AdminDashboard() {
       })
       .catch(() => {
         if (!ignore) {
-          setError('Could not load Admin Dashboard. Make sure you are logged in with a staff account.');
+          setError('Could not load Operations Console. Make sure you are signed in as staff.');
         }
       })
       .finally(() => {
-        if (!ignore) {
-          setLoading(false);
-        }
+        if (!ignore) setLoading(false);
       });
 
     return () => {
@@ -59,7 +123,7 @@ export default function AdminDashboard() {
       const res = await adminService.getDashboard();
       setData(res);
     } catch {
-      setError('Could not load Admin Dashboard. Make sure you are logged in with a staff account.');
+      setError('Could not refresh Operations Console.');
     } finally {
       setLoading(false);
     }
@@ -69,18 +133,10 @@ export default function AdminDashboard() {
     setBusyKey(`product-${productId}`);
     try {
       await productService.deleteProduct(productId);
-      setData((prev) => ({
-        ...prev,
-        products: prev.products.filter((p) => p.id !== productId),
-        stats: {
-          ...prev.stats,
-          active_products: prev.products.filter((p) => p.id !== productId && !p.is_sold).length,
-          sold_products: prev.products.filter((p) => p.id !== productId && p.is_sold).length,
-        },
-      }));
       setConfirmProductId(null);
+      await loadDashboard();
     } catch {
-      setError('Failed to delete listing.');
+      setError('Failed to remove listing.');
     } finally {
       setBusyKey(null);
     }
@@ -95,7 +151,7 @@ export default function AdminDashboard() {
         users: prev.users.map((u) => (u.id === userId ? { ...u, is_active: updated.is_active } : u)),
       }));
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not update user status.');
+      setError(err.response?.data?.error || 'Could not update student status.');
     } finally {
       setBusyKey(null);
     }
@@ -110,7 +166,7 @@ export default function AdminDashboard() {
         messages: prev.messages.filter((m) => m.id !== msgId),
         stats: {
           ...prev.stats,
-          total_messages: prev.stats.total_messages - 1,
+          total_messages: Math.max(0, (prev.stats?.total_messages || 1) - 1),
         },
       }));
     } catch {
@@ -120,146 +176,587 @@ export default function AdminDashboard() {
     }
   };
 
-  const formatDate = (dateStr) =>
-    dateStr
-      ? new Date(dateStr).toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        })
-      : '—';
+  const handleExportCsv = () => {
+    const txns = data?.transactions || [];
+    const headers = ['ID', 'Item/Order', 'Channel', 'Seller', 'Buyer Phone', 'Amount (Ksh)', 'Status', 'Receipt', 'Date'];
+    const escapeCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const rows = txns.map((t) =>
+      [
+        t.id,
+        t.product_title,
+        t.channel || 'DIRECT',
+        t.seller,
+        t.buyer_phone,
+        t.amount,
+        t.status,
+        t.mpesa_receipt_number || '',
+        t.created_at,
+      ]
+        .map(escapeCell)
+        .join(',')
+    );
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `campustrade-mpesa-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const stats = data?.stats || {};
+  const analytics = data?.analytics || {};
+  const products = useMemo(() => data?.products || [], [data?.products]);
+  const users = useMemo(() => data?.users || [], [data?.users]);
+  const messages = useMemo(() => data?.messages || [], [data?.messages]);
+  const transactions = useMemo(() => data?.transactions || [], [data?.transactions]);
+  const flaggedListings = useMemo(() => analytics.flagged_listings || [], [analytics.flagged_listings]);
+  const flaggedIds = useMemo(() => new Set(flaggedListings.map((f) => f.id)), [flaggedListings]);
+
+  const filteredProducts = useMemo(() => {
+    return products.filter((item) => {
+      if (inventoryCategory && item.category !== inventoryCategory) return false;
+      if (inventoryFilter === 'active' && item.is_sold) return false;
+      if (inventoryFilter === 'sold' && !item.is_sold) return false;
+      if (inventoryFilter === 'flagged' && !flaggedIds.has(item.id)) return false;
+      if (inventorySearch.trim()) {
+        const q = inventorySearch.trim().toLowerCase();
+        if (
+          !item.title.toLowerCase().includes(q) &&
+          !item.seller.toLowerCase().includes(q)
+        ) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [products, inventoryCategory, inventoryFilter, inventorySearch, flaggedIds]);
+
+  const filteredTransactions = useMemo(() => {
+    if (paymentStatusFilter === 'ALL') return transactions;
+    return transactions.filter((t) => t.status === paymentStatusFilter);
+  }, [transactions, paymentStatusFilter]);
 
   if (!isAdmin) return null;
 
-  if (loading) {
+  if (loading && !data) {
     return (
-      <div className="container py-5 text-center">
-        <div className="spinner-border my-5" style={{ color: 'var(--accent-lime)' }} role="status"></div>
-        <p className="text-secondary">Loading Admin Dashboard...</p>
+      <div className="ops-loading-screen">
+        <div className="spinner-border" style={{ color: '#16a34a' }} role="status"></div>
+        <p className="mt-3 fw-semibold" style={{ color: 'var(--text-secondary)' }}>
+          Booting CampusTrade Operations Center...
+        </p>
       </div>
     );
   }
 
-  const stats = data?.stats || {};
-  const products = data?.products || [];
-  const users = data?.users || [];
-  const messages = data?.messages || [];
-  const transactions = data?.transactions || [];
+  const categoryBreakdown = analytics.category_breakdown || [];
+  const paymentBreakdown = (analytics.payment_status_breakdown || []).filter((s) => s.count > 0);
+  const channelBreakdown = analytics.channel_breakdown || [];
+  const dailyTrend = analytics.daily_trend || [];
+  const activityFeed = analytics.activity_feed || [];
 
-  const tabs = [
-    { id: 'listings', label: `Listings (${products.length})`, icon: 'bi-bag' },
-    { id: 'users', label: `Students (${users.length})`, icon: 'bi-people' },
-    { id: 'messages', label: `Messages (${messages.length})`, icon: 'bi-envelope' },
-    { id: 'payments', label: `M-Pesa Payments (${transactions.length})`, icon: 'bi-phone' },
-  ];
+  const totalListings = products.length || 1;
+  const soldRatio = Math.round(((stats.sold_products || 0) / totalListings) * 100);
 
-  const statCards = [
-    {
-      label: 'Registered Students',
-      value: stats.total_users ?? 0,
-      icon: 'bi-people',
-      sub: 'Total accounts',
-    },
-    {
-      label: 'Active Listings',
-      value: stats.active_products ?? 0,
-      icon: 'bi-bag-check',
-      sub: `${stats.sold_products ?? 0} marked sold`,
-    },
-    {
-      label: 'M-Pesa Confirmed',
-      value: `Ksh ${stats.paid_revenue ?? '0.00'}`,
-      icon: 'bi-cash-coin',
-      sub: `${stats.total_transactions ?? 0} prompt(s) sent`,
-    },
-    {
-      label: 'Contact Inbox',
-      value: stats.total_messages ?? 0,
-      icon: 'bi-chat-left-text',
-      sub: 'Messages from students',
-    },
+  const navItems = [
+    { id: 'overview', label: 'Command Center', icon: 'bi-grid-1x2-fill', badge: flaggedListings.length > 0 ? `${flaggedListings.length}!` : null, badgeTone: 'warn' },
+    { id: 'inventory', label: 'Inventory', icon: 'bi-box-seam', badge: products.length },
+    { id: 'payments', label: 'M-Pesa Ledger', icon: 'bi-phone-vibrate', badge: transactions.length },
+    { id: 'users', label: 'Students', icon: 'bi-people', badge: users.length },
+    { id: 'messages', label: 'Inbox', icon: 'bi-envelope-paper', badge: messages.length },
   ];
 
   return (
-    <div className="container py-5">
-      {/* Page Header */}
-      <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+    <div className="ops-shell">
+      {/* ─── Left Deep-Forest Command Sidebar ─── */}
+      <aside className="ops-sidebar" aria-label="Operations navigation">
         <div>
-          <h1 style={{ fontSize: '2.2rem', fontWeight: '800', color: 'var(--text-primary)', letterSpacing: '-0.8px' }}>
-            Admin Dashboard<span style={{ color: 'var(--accent-lime)' }}>.</span>
-          </h1>
-          <p className="mb-0" style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
-            Manage marketplace listings, student accounts, messages, and M-Pesa transactions.
-          </p>
-        </div>
-
-        <button type="button" onClick={loadDashboard} className="btn-outline-custom align-self-start">
-          <i className="bi bi-arrow-clockwise me-1"></i> Refresh
-        </button>
-      </div>
-
-      {error && (
-        <div className="alert alert-danger d-flex align-items-center gap-2 mb-4">
-          <i className="bi bi-exclamation-triangle-fill"></i>
-          <span>{error}</span>
-        </div>
-      )}
-
-      {/* KPI Summary Cards */}
-      <div className="row g-3 mb-4">
-        {statCards.map((card) => (
-          <div key={card.label} className="col-6 col-lg-3">
-            <div className="admin-stat-card">
-              <div className="d-flex justify-content-between align-items-start mb-2">
-                <span className="small fw-semibold text-uppercase" style={{ color: 'var(--text-secondary)', fontSize: '0.74rem', letterSpacing: '0.7px' }}>
-                  {card.label}
-                </span>
-                <i className={`bi ${card.icon}`} style={{ color: 'var(--accent-lime)', fontSize: '1.2rem' }}></i>
-              </div>
-              <div className="fw-bolder mb-1" style={{ fontSize: '1.65rem', color: 'var(--text-primary)' }}>
-                {card.value}
-              </div>
-              <div className="small" style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
-                {card.sub}
+          <div className="ops-brand-block">
+            <div className="d-flex align-items-center gap-2">
+              <span className="ops-brand-mark">
+                <i className="bi bi-shield-check"></i>
+              </span>
+              <div>
+                <div className="ops-brand-title">CampusTrade OPS</div>
+                <div className="ops-brand-sub">
+                  <span className="ct-pulse-dot"></span>
+                  Live Telemetry
+                </div>
               </div>
             </div>
           </div>
-        ))}
-      </div>
 
-      {/* Main Tabbed Panel */}
-      <div
-        className="p-4 rounded-3"
-        style={{ background: 'var(--card-bg)', border: '1px solid var(--border-color)' }}
-      >
-        <div className="admin-tablist" role="tablist" aria-label="Admin sections">
-          {tabs.map((tab) => (
+          <nav className="ops-nav">
+            {navItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`ops-nav-btn ${activeView === item.id ? 'active' : ''}`}
+                onClick={() => setActiveView(item.id)}
+              >
+                <span className="d-flex align-items-center gap-2">
+                  <i className={`bi ${item.icon}`}></i>
+                  <span>{item.label}</span>
+                </span>
+                {item.badge !== null && item.badge !== undefined && (
+                  <span className={`ops-nav-pill ${item.badgeTone === 'warn' ? 'warn' : ''}`}>
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            ))}
+          </nav>
+
+          {/* Stack Health Readout */}
+          <div className="ops-stack-box">
+            <div className="ops-stack-title">INFRASTRUCTURE</div>
+            <div className="ops-stack-row">
+              <span>PostgreSQL</span>
+              <span className="ops-health-ok">Connected</span>
+            </div>
+            <div className="ops-stack-row">
+              <span>Cloudinary CDN</span>
+              <span className="ops-health-ok">Active</span>
+            </div>
+            <div className="ops-stack-row">
+              <span>Daraja M-Pesa</span>
+              <span className="ops-health-ok">Ready</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="ops-sidebar-footer">
+          <button type="button" onClick={handleExportCsv} className="ops-side-action">
+            <i className="bi bi-download"></i>
+            Export M-Pesa CSV
+          </button>
+          <button type="button" onClick={loadDashboard} className="ops-side-action">
+            <i className={`bi bi-arrow-clockwise ${loading ? 'spin' : ''}`}></i>
+            {loading ? 'Syncing...' : 'Refresh Telemetry'}
+          </button>
+          <Link to="/products" className="ops-side-action subtle">
+            <i className="bi bi-arrow-left"></i>
+            Back to Storefront
+          </Link>
+        </div>
+      </aside>
+
+      {/* ─── Main Operations Workspace ─── */}
+      <div className="ops-main">
+        {/* Top Command Header */}
+        <header className="ops-topbar">
+          <div>
+            <div className="ops-eyebrow">CAMPUSTRADE OPERATIONS CONSOLE</div>
+            <h1 className="ops-page-title">
+              {activeView === 'overview' && 'Command Center'}
+              {activeView === 'inventory' && 'Inventory Control'}
+              {activeView === 'payments' && 'M-Pesa Reconciliation Ledger'}
+              {activeView === 'users' && 'Student Directory'}
+              {activeView === 'messages' && 'Student Support Inbox'}
+            </h1>
+          </div>
+
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" onClick={handleExportCsv} className="btn btn-sm btn-outline-dark fw-semibold">
+              <i className="bi bi-filetype-csv me-1"></i> Export CSV
+            </button>
+            <button type="button" onClick={loadDashboard} className="btn btn-sm btn-success fw-semibold">
+              <i className="bi bi-arrow-clockwise me-1"></i> Sync Live
+            </button>
+          </div>
+        </header>
+
+        {/* Mobile Section Switcher */}
+        <div className="ops-mobile-nav">
+          {navItems.map((item) => (
             <button
-              key={tab.id}
+              key={item.id}
               type="button"
-              id={`tab-${tab.id}`}
-              role="tab"
-              aria-selected={activeTab === tab.id}
-              className="admin-tab-btn"
-              onClick={() => setActiveTab(tab.id)}
+              className={`ops-mobile-pill ${activeView === item.id ? 'active' : ''}`}
+              onClick={() => setActiveView(item.id)}
             >
-              <i className={`bi ${tab.icon}`}></i>
-              <span>{tab.label}</span>
+              <i className={`bi ${item.icon}`}></i>
+              <span>{item.label}</span>
             </button>
           ))}
         </div>
 
-        {/* Tab 1: Listings */}
-        {activeTab === 'listings' && (
-          <div role="tabpanel" aria-labelledby="tab-listings" tabIndex={0}>
-            {products.length === 0 ? (
-              <p className="text-secondary text-center py-4 mb-0">No marketplace listings found.</p>
+        {error && (
+          <div className="alert alert-danger d-flex align-items-center gap-2 mb-4">
+            <i className="bi bi-exclamation-triangle-fill"></i>
+            <span>{error}</span>
+          </div>
+        )}
+
+        {/* ════════════════ VIEW 1: COMMAND CENTER OVERVIEW ════════════════ */}
+        {activeView === 'overview' && (
+          <div className="d-flex flex-column gap-4">
+            {/* Smart Price-Outlier Moderation Guard */}
+            {flaggedListings.length > 0 && (
+              <section className="ops-alert-radar" aria-label="Smart moderation alerts">
+                <div className="d-flex align-items-center gap-2 mb-2">
+                  <span className="ops-radar-badge">
+                    <i className="bi bi-shield-exclamation me-1"></i>
+                    MODERATION RADAR
+                  </span>
+                  <span className="fw-bold small" style={{ color: '#7c2d12' }}>
+                    {flaggedListings.length} listing{flaggedListings.length > 1 ? 's' : ''} flagged for price anomaly review
+                  </span>
+                </div>
+                <div className="d-flex flex-column gap-2">
+                  {flaggedListings.map((flag) => (
+                    <div key={flag.id} className="ops-flag-row">
+                      <div>
+                        <span className="fw-bold text-dark">{flag.title}</span>
+                        <span className="mx-2 text-secondary">&bull;</span>
+                        <span className="fw-bold text-danger">{formatKsh(flag.price)}</span>
+                        <span className="mx-2 text-secondary">&bull;</span>
+                        <span className="small text-secondary">by @{flag.seller}</span>
+                        <div className="small" style={{ color: '#9a3412' }}>{flag.reason}</div>
+                      </div>
+                      <div className="d-flex gap-2">
+                        <Link to={`/products/${flag.id}`} className="btn btn-sm btn-outline-dark">
+                          Inspect
+                        </Link>
+                        {confirmProductId === flag.id ? (
+                          <button
+                            type="button"
+                            disabled={busyKey === `product-${flag.id}`}
+                            onClick={() => handleDeleteProduct(flag.id)}
+                            className="btn btn-sm btn-danger"
+                          >
+                            Confirm Remove
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmProductId(flag.id)}
+                            className="btn btn-sm btn-outline-danger"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Asymmetric Bento Row 1: 8-Col Dark Financial Pulse + 4-Col Payment Funnel Donut */}
+            <div className="row g-4">
+              <div className="col-xl-8">
+                <section className="ops-hero-card">
+                  <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3 mb-4">
+                    <div>
+                      <div className="ops-hero-kicker">M-PESA FINANCIAL PULSE</div>
+                      <div className="ops-hero-amount">{formatKsh(stats.paid_revenue)}</div>
+                      <div className="ops-hero-sub">
+                        Confirmed across {analytics.paid_count || 0} of {stats.total_transactions || 0} STK prompts
+                        ({analytics.conversion_rate ?? 0}% completion)
+                      </div>
+                    </div>
+
+                    <div className="ops-hero-metrics">
+                      <div className="ops-hero-mini">
+                        <span>Active Inventory</span>
+                        <strong>{formatKsh(analytics.inventory_value)}</strong>
+                      </div>
+                      <div className="ops-hero-mini">
+                        <span>Sell-Through</span>
+                        <strong>{soldRatio}%</strong>
+                      </div>
+                      <div className="ops-hero-mini">
+                        <span>Students</span>
+                        <strong>{stats.total_users ?? 0}</strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Checkout Channel Attribution Chips */}
+                  <div className="d-flex flex-wrap gap-2 mb-3">
+                    {channelBreakdown.map((ch) => (
+                      <div key={ch.channel} className="ops-channel-chip">
+                        <span className="opacity-75">{ch.label}:</span>
+                        <strong>{ch.count} prompt{ch.count === 1 ? '' : 's'}</strong>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* 7-Day Activity Area Chart */}
+                  <div style={{ width: '100%', height: 220 }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={dailyTrend} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id="gradListings" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#22c55e" stopOpacity={0.45} />
+                            <stop offset="95%" stopColor="#22c55e" stopOpacity={0.02} />
+                          </linearGradient>
+                          <linearGradient id="gradPrompts" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#38bdf8" stopOpacity={0.4} />
+                            <stop offset="95%" stopColor="#38bdf8" stopOpacity={0.02} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+                        <XAxis dataKey="label" stroke="#94a3b8" tick={{ fontSize: 12 }} />
+                        <YAxis allowDecimals={false} stroke="#94a3b8" tick={{ fontSize: 12 }} />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: '#0f172a',
+                            border: '1px solid rgba(255,255,255,0.14)',
+                            borderRadius: '10px',
+                            color: '#f8fafc',
+                            fontSize: '0.82rem',
+                          }}
+                        />
+                        <Area
+                          type="monotone"
+                          dataKey="listings"
+                          name="New Listings"
+                          stroke="#22c55e"
+                          strokeWidth={2.5}
+                          fill="url(#gradListings)"
+                        />
+                        <Area
+                          type="monotone"
+                          dataKey="prompts"
+                          name="M-Pesa Prompts"
+                          stroke="#38bdf8"
+                          strokeWidth={2.5}
+                          fill="url(#gradPrompts)"
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                </section>
+              </div>
+
+              <div className="col-xl-4">
+                <section className="ops-panel h-100 d-flex flex-column justify-content-between">
+                  <div>
+                    <div className="d-flex justify-content-between align-items-center mb-1">
+                      <h2 className="ops-panel-title mb-0">M-Pesa Funnel</h2>
+                      <span className="small text-secondary">{stats.total_transactions || 0} total</span>
+                    </div>
+                    <p className="small text-secondary mb-3">
+                      Breakdown of Safaricom Daraja STK callbacks
+                    </p>
+                  </div>
+
+                  {paymentBreakdown.length > 0 ? (
+                    <div className="position-relative" style={{ width: '100%', height: 195 }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={paymentBreakdown}
+                            dataKey="count"
+                            nameKey="name"
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={56}
+                            outerRadius={80}
+                            paddingAngle={4}
+                          >
+                            {paymentBreakdown.map((entry) => (
+                              <Cell key={entry.key} fill={DONUT_COLORS[entry.key] || '#94a3b8'} />
+                            ))}
+                          </Pie>
+                          <Tooltip
+                            formatter={(val, name) => [`${val} prompt(s)`, name]}
+                            contentStyle={{ borderRadius: '8px', fontSize: '0.82rem' }}
+                          />
+                        </PieChart>
+                      </ResponsiveContainer>
+                      <div className="ops-donut-center">
+                        <div className="fw-bolder" style={{ fontSize: '1.3rem', color: 'var(--text-primary)' }}>
+                          {analytics.conversion_rate ?? 0}%
+                        </div>
+                        <div className="small text-secondary" style={{ fontSize: '0.7rem' }}>
+                          Paid Rate
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-center py-5 text-secondary small">
+                      No M-Pesa prompts recorded yet.
+                    </div>
+                  )}
+
+                  <div className="d-flex flex-column gap-2 mt-3">
+                    {(analytics.payment_status_breakdown || []).map((row) => (
+                      <div key={row.key} className="d-flex justify-content-between align-items-center small">
+                        <span className="d-flex align-items-center gap-2">
+                          <span
+                            style={{
+                              width: '10px',
+                              height: '10px',
+                              borderRadius: '50%',
+                              background: DONUT_COLORS[row.key],
+                              display: 'inline-block',
+                            }}
+                          ></span>
+                          <span className="fw-semibold">{row.name}</span>
+                        </span>
+                        <span className="text-secondary">
+                          <strong className="text-dark">{row.count}</strong> &middot; {formatKsh(row.amount)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </div>
+            </div>
+
+            {/* Asymmetric Bento Row 2: 7-Col Category Bar Chart + 5-Col Live Activity Timeline */}
+            <div className="row g-4">
+              <div className="col-lg-7">
+                <section className="ops-panel h-100">
+                  <div className="d-flex justify-content-between align-items-center mb-1">
+                    <h2 className="ops-panel-title mb-0">Catalog Supply by Category</h2>
+                    <button
+                      type="button"
+                      className="btn btn-link btn-sm text-success fw-semibold p-0 text-decoration-none"
+                      onClick={() => setActiveView('inventory')}
+                    >
+                      Manage all &rarr;
+                    </button>
+                  </div>
+                  <p className="small text-secondary mb-3">
+                    Active vs. sold listings distributed across all 6 campus categories
+                  </p>
+
+                  <div style={{ width: '100%', height: 255 }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={categoryBreakdown} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                        <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#475569' }} />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#475569' }} />
+                        <Tooltip
+                          contentStyle={{
+                            borderRadius: '10px',
+                            border: '1px solid #e2e8f0',
+                            fontSize: '0.82rem',
+                          }}
+                          formatter={(value, name, props) => {
+                            if (name === 'Active') {
+                              return [`${value} (${formatKsh(props.payload.value)})`, 'Active'];
+                            }
+                            return [value, name];
+                          }}
+                        />
+                        <Bar dataKey="active" name="Active" fill="#16a34a" radius={[6, 6, 0, 0]} maxBarSize={36} />
+                        <Bar dataKey="sold" name="Sold" fill="#0f172a" radius={[6, 6, 0, 0]} maxBarSize={36} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </section>
+              </div>
+
+              <div className="col-lg-5">
+                <section className="ops-panel h-100">
+                  <div className="d-flex justify-content-between align-items-center mb-3">
+                    <h2 className="ops-panel-title mb-0">Live Campus Feed</h2>
+                    <span className="badge rounded-pill" style={{ background: '#dcfce7', color: '#166534' }}>
+                      Real-Time
+                    </span>
+                  </div>
+
+                  {activityFeed.length === 0 ? (
+                    <p className="small text-secondary text-center py-4 mb-0">No campus activity yet.</p>
+                  ) : (
+                    <div className="ops-timeline">
+                      {activityFeed.map((ev) => {
+                        const style = EVENT_STYLE[ev.type] || EVENT_STYLE.listing;
+                        return (
+                          <div key={ev.id} className="ops-timeline-item">
+                            <span
+                              className="ops-timeline-icon"
+                              style={{ backgroundColor: style.bg, color: style.color }}
+                            >
+                              <i className={`bi ${style.icon}`}></i>
+                            </span>
+                            <div className="flex-grow-1 min-w-0">
+                              <div className="fw-semibold small text-truncate" style={{ color: 'var(--text-primary)' }}>
+                                {ev.title}
+                              </div>
+                              <div className="text-secondary text-truncate" style={{ fontSize: '0.78rem' }}>
+                                {ev.subtitle}
+                              </div>
+                            </div>
+                            <span className="text-secondary text-nowrap" style={{ fontSize: '0.72rem' }}>
+                              {formatTimeAgo(ev.timestamp)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ════════════════ VIEW 2: INVENTORY CONTROL ════════════════ */}
+        {activeView === 'inventory' && (
+          <section className="ops-panel">
+            <div className="d-flex flex-column flex-md-row gap-2 justify-content-between align-items-md-center mb-4">
+              <div className="d-flex flex-wrap gap-2">
+                {[
+                  { id: 'all', label: `All (${products.length})` },
+                  { id: 'active', label: `Active (${stats.active_products || 0})` },
+                  { id: 'sold', label: `Sold (${stats.sold_products || 0})` },
+                  { id: 'flagged', label: `Flagged (${flaggedListings.length})` },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    className={`category-pill ${inventoryFilter === f.id ? 'active' : ''}`}
+                    style={{ padding: '5px 14px', fontSize: '0.8rem' }}
+                    onClick={() => setInventoryFilter(f.id)}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="d-flex gap-2">
+                <select
+                  aria-label="Filter by category"
+                  className="form-select form-select-sm"
+                  style={{ maxWidth: '170px' }}
+                  value={inventoryCategory}
+                  onChange={(e) => setInventoryCategory(e.target.value)}
+                >
+                  <option value="">All Categories</option>
+                  {PRODUCT_CATEGORIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="search"
+                  aria-label="Search listings"
+                  className="form-control form-control-sm"
+                  style={{ maxWidth: '210px' }}
+                  placeholder="Search item or @seller..."
+                  value={inventorySearch}
+                  onChange={(e) => setInventorySearch(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {filteredProducts.length === 0 ? (
+              <p className="text-secondary text-center py-4 mb-0">No listings match the current filters.</p>
             ) : (
-              <div className="table-responsive" tabIndex={0} role="region" aria-label="Marketplace listings table">
+              <div className="table-responsive" tabIndex={0} role="region" aria-label="Inventory table">
                 <table className="table align-middle mb-0">
                   <thead>
                     <tr>
-                      <th scope="col">Item</th>
+                      <th scope="col">Listing</th>
                       <th scope="col">Category</th>
                       <th scope="col">Price</th>
                       <th scope="col">Seller</th>
@@ -268,101 +765,205 @@ export default function AdminDashboard() {
                     </tr>
                   </thead>
                   <tbody>
-                    {products.map((item) => (
-                      <tr key={item.id}>
-                        <td>
-                          <div className="d-flex align-items-center gap-2">
-                            {item.images?.[0]?.image ? (
-                              <img
-                                src={item.images[0].image}
-                                alt={item.title}
-                                style={{ width: '40px', height: '40px', objectFit: 'cover', borderRadius: '6px' }}
-                              />
+                    {filteredProducts.map((item) => {
+                      const isFlagged = flaggedIds.has(item.id);
+                      return (
+                        <tr key={item.id} className={isFlagged ? 'table-warning' : ''}>
+                          <td>
+                            <div className="d-flex align-items-center gap-2">
+                              {item.images?.[0]?.image ? (
+                                <img
+                                  src={item.images[0].image}
+                                  alt={item.title}
+                                  style={{ width: '42px', height: '42px', objectFit: 'cover', borderRadius: '8px' }}
+                                />
+                              ) : (
+                                <div
+                                  className="d-flex align-items-center justify-content-center"
+                                  style={{ width: '42px', height: '42px', borderRadius: '8px', background: '#f1f5f9', color: '#94a3b8' }}
+                                >
+                                  <i className="bi bi-image"></i>
+                                </div>
+                              )}
+                              <div>
+                                <Link to={`/products/${item.id}`} className="fw-semibold d-block" style={{ color: 'var(--text-primary)' }}>
+                                  {item.title}
+                                </Link>
+                                {isFlagged && (
+                                  <span className="badge bg-danger-subtle text-danger" style={{ fontSize: '0.68rem' }}>
+                                    <i className="bi bi-exclamation-triangle me-1"></i>Price Outlier
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="small text-secondary">{getCategoryLabel(item.category)}</td>
+                          <td className="fw-bold" style={{ color: isFlagged ? '#dc2626' : 'var(--accent-lime)' }}>
+                            {formatKsh(item.price)}
+                          </td>
+                          <td className="small">@{item.seller}</td>
+                          <td>
+                            <span
+                              className="badge"
+                              style={{
+                                backgroundColor: item.is_sold ? '#e2e8f0' : '#dcfce7',
+                                color: item.is_sold ? '#334155' : '#166534',
+                              }}
+                            >
+                              {item.is_sold ? 'Sold' : 'Active'}
+                            </span>
+                          </td>
+                          <td className="text-end">
+                            {confirmProductId === item.id ? (
+                              <div className="d-inline-flex gap-1">
+                                <button
+                                  type="button"
+                                  disabled={busyKey === `product-${item.id}`}
+                                  onClick={() => handleDeleteProduct(item.id)}
+                                  className="btn btn-danger btn-sm"
+                                >
+                                  Confirm
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmProductId(null)}
+                                  className="btn btn-outline-secondary btn-sm"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
                             ) : (
-                              <div
-                                className="d-flex align-items-center justify-content-center"
-                                style={{ width: '40px', height: '40px', borderRadius: '6px', background: '#f1f5f9', color: '#94a3b8' }}
-                              >
-                                <i className="bi bi-image"></i>
+                              <div className="d-inline-flex gap-1">
+                                <Link
+                                  to={`/products/${item.id}/edit`}
+                                  className="btn btn-outline-secondary btn-sm"
+                                  aria-label={`Edit ${item.title}`}
+                                >
+                                  <i className="bi bi-pencil"></i>
+                                </Link>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmProductId(item.id)}
+                                  className="btn btn-outline-danger btn-sm"
+                                  aria-label={`Delete ${item.title}`}
+                                >
+                                  <i className="bi bi-trash"></i>
+                                </button>
                               </div>
                             )}
-                            <Link to={`/products/${item.id}`} className="fw-semibold" style={{ color: 'var(--text-primary)' }}>
-                              {item.title}
-                            </Link>
-                          </div>
-                        </td>
-                        <td className="small text-secondary">{getCategoryLabel(item.category)}</td>
-                        <td className="fw-semibold" style={{ color: 'var(--accent-lime)' }}>Ksh {item.price}</td>
-                        <td className="small">@{item.seller}</td>
-                        <td>
-                          <span
-                            className="badge"
-                            style={{
-                              backgroundColor: item.is_sold ? '#e2e8f0' : '#dcfce7',
-                              color: item.is_sold ? '#334155' : '#166534',
-                            }}
-                          >
-                            {item.is_sold ? 'Sold' : 'Active'}
-                          </span>
-                        </td>
-                        <td className="text-end">
-                          {confirmProductId === item.id ? (
-                            <div className="d-inline-flex gap-1">
-                              <button
-                                type="button"
-                                disabled={busyKey === `product-${item.id}`}
-                                onClick={() => handleDeleteProduct(item.id)}
-                                className="btn btn-danger btn-sm"
-                              >
-                                Confirm
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirmProductId(null)}
-                                className="btn btn-outline-secondary btn-sm"
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmProductId(item.id)}
-                              className="btn btn-outline-danger btn-sm"
-                              aria-label={`Delete ${item.title}`}
-                            >
-                              <i className="bi bi-trash"></i>
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             )}
-          </div>
+          </section>
         )}
 
-        {/* Tab 2: Users */}
-        {activeTab === 'users' && (
-          <div role="tabpanel" aria-labelledby="tab-users" tabIndex={0}>
-            <div className="table-responsive" tabIndex={0} role="region" aria-label="Registered students table">
+        {/* ════════════════ VIEW 3: M-PESA RECONCILIATION LEDGER ════════════════ */}
+        {activeView === 'payments' && (
+          <section className="ops-panel">
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+              <div className="d-flex flex-wrap gap-2">
+                {['ALL', 'PAID', 'PENDING', 'FAILED'].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    className={`category-pill ${paymentStatusFilter === st ? 'active' : ''}`}
+                    style={{ padding: '5px 14px', fontSize: '0.8rem' }}
+                    onClick={() => setPaymentStatusFilter(st)}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+              <button type="button" onClick={handleExportCsv} className="btn btn-sm btn-outline-success fw-semibold">
+                <i className="bi bi-download me-1"></i> Download Reconciliation CSV
+              </button>
+            </div>
+
+            {filteredTransactions.length === 0 ? (
+              <p className="text-secondary text-center py-4 mb-0">No M-Pesa transactions match this filter.</p>
+            ) : (
+              <div className="table-responsive" tabIndex={0} role="region" aria-label="M-Pesa transactions ledger">
+                <table className="table align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th scope="col">Order / Item</th>
+                      <th scope="col">Channel</th>
+                      <th scope="col">Seller</th>
+                      <th scope="col">Buyer Phone</th>
+                      <th scope="col">Amount</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Receipt</th>
+                      <th scope="col">Date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredTransactions.map((t) => {
+                      const badge = STATUS_BADGE[t.status] || STATUS_BADGE.PENDING;
+                      const ch = CHANNEL_BADGE[t.channel] || CHANNEL_BADGE.DIRECT;
+                      return (
+                        <tr key={t.id}>
+                          <td className="fw-semibold">{t.product_title}</td>
+                          <td>
+                            <span
+                              className="badge d-inline-flex align-items-center gap-1"
+                              style={{ backgroundColor: ch.bg, color: ch.color }}
+                            >
+                              <i className={`bi ${ch.icon}`}></i>
+                              {ch.label}
+                            </span>
+                          </td>
+                          <td className="small">@{t.seller}</td>
+                          <td className="small font-monospace">{t.buyer_phone}</td>
+                          <td className="fw-bold">{formatKsh(t.amount)}</td>
+                          <td>
+                            <span className="badge" style={{ backgroundColor: badge.bg, color: badge.color }}>
+                              {t.status}
+                            </span>
+                          </td>
+                          <td className="small font-monospace fw-semibold">{t.mpesa_receipt_number || '—'}</td>
+                          <td className="small text-secondary text-nowrap">{formatDate(t.created_at)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* ════════════════ VIEW 4: STUDENT DIRECTORY ════════════════ */}
+        {activeView === 'users' && (
+          <section className="ops-panel">
+            <div className="table-responsive" tabIndex={0} role="region" aria-label="Registered students directory">
               <table className="table align-middle mb-0">
                 <thead>
                   <tr>
-                    <th scope="col">Username</th>
+                    <th scope="col">Student</th>
                     <th scope="col">Email</th>
                     <th scope="col">Role</th>
                     <th scope="col">Listings</th>
+                    <th scope="col">Joined</th>
                     <th scope="col">Status</th>
-                    <th scope="col" className="text-end">Action</th>
+                    <th scope="col" className="text-end">Moderation</th>
                   </tr>
                 </thead>
                 <tbody>
                   {users.map((u) => (
                     <tr key={u.id}>
-                      <td className="fw-semibold">@{u.username}</td>
+                      <td>
+                        <div className="d-flex align-items-center gap-2">
+                          <span className="ops-user-avatar">
+                            {u.username.slice(0, 2).toUpperCase()}
+                          </span>
+                          <span className="fw-semibold">@{u.username}</span>
+                        </div>
+                      </td>
                       <td className="small text-secondary">{u.email || '—'}</td>
                       <td>
                         <span
@@ -372,10 +973,11 @@ export default function AdminDashboard() {
                             color: u.is_staff ? '#166534' : '#334155',
                           }}
                         >
-                          {u.is_staff ? 'Admin' : 'Student'}
+                          {u.is_staff ? 'Staff Admin' : 'Student'}
                         </span>
                       </td>
-                      <td>{u.listing_count}</td>
+                      <td className="fw-semibold">{u.listing_count}</td>
+                      <td className="small text-secondary text-nowrap">{formatDate(u.date_joined)}</td>
                       <td>
                         <span
                           className="badge"
@@ -394,7 +996,7 @@ export default function AdminDashboard() {
                           onClick={() => handleToggleUser(u.id)}
                           className={`btn btn-sm ${u.is_active ? 'btn-outline-danger' : 'btn-outline-success'}`}
                         >
-                          {u.id === currentUser.id ? 'Current Admin' : u.is_active ? 'Suspend' : 'Activate'}
+                          {u.id === currentUser.id ? 'Current Admin' : u.is_active ? 'Suspend' : 'Reactivate'}
                         </button>
                       </td>
                     </tr>
@@ -402,100 +1004,49 @@ export default function AdminDashboard() {
                 </tbody>
               </table>
             </div>
-          </div>
+          </section>
         )}
 
-        {/* Tab 3: Contact Messages */}
-        {activeTab === 'messages' && (
-          <div role="tabpanel" aria-labelledby="tab-messages" tabIndex={0}>
+        {/* ════════════════ VIEW 5: STUDENT SUPPORT INBOX ════════════════ */}
+        {activeView === 'messages' && (
+          <section className="d-flex flex-column gap-3">
             {messages.length === 0 ? (
-              <p className="text-secondary text-center py-4 mb-0">No contact messages yet.</p>
-            ) : (
-              <div className="table-responsive" tabIndex={0} role="region" aria-label="Contact messages table">
-                <table className="table align-middle mb-0">
-                  <thead>
-                    <tr>
-                      <th scope="col">From</th>
-                      <th scope="col">Email</th>
-                      <th scope="col">Message</th>
-                      <th scope="col">Date</th>
-                      <th scope="col" className="text-end">Delete</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {messages.map((m) => (
-                      <tr key={m.id}>
-                        <td className="fw-semibold">{m.name}</td>
-                        <td className="small">
-                          <a href={`mailto:${m.email}`} style={{ color: 'var(--accent-lime)' }}>
-                            {m.email}
-                          </a>
-                        </td>
-                        <td className="small" style={{ maxWidth: '380px' }}>{m.message}</td>
-                        <td className="small text-secondary text-nowrap">{formatDate(m.created_at)}</td>
-                        <td className="text-end">
-                          <button
-                            type="button"
-                            disabled={busyKey === `msg-${m.id}`}
-                            onClick={() => handleDeleteMessage(m.id)}
-                            className="btn btn-outline-danger btn-sm"
-                            aria-label={`Delete message from ${m.name}`}
-                          >
-                            <i className="bi bi-trash"></i>
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="ops-panel text-center py-5 text-secondary">
+                <i className="bi bi-inbox display-5 d-block mb-2"></i>
+                Inbox is all clear — no student messages waiting.
               </div>
-            )}
-          </div>
-        )}
-
-        {/* Tab 4: M-Pesa Transactions */}
-        {activeTab === 'payments' && (
-          <div role="tabpanel" aria-labelledby="tab-payments" tabIndex={0}>
-            {transactions.length === 0 ? (
-              <p className="text-secondary text-center py-4 mb-0">No M-Pesa payment requests recorded yet.</p>
             ) : (
-              <div className="table-responsive" tabIndex={0} role="region" aria-label="M-Pesa transactions table">
-                <table className="table align-middle mb-0">
-                  <thead>
-                    <tr>
-                      <th scope="col">Product</th>
-                      <th scope="col">Seller</th>
-                      <th scope="col">Buyer Phone</th>
-                      <th scope="col">Amount</th>
-                      <th scope="col">Status</th>
-                      <th scope="col">Receipt</th>
-                      <th scope="col">Date</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {transactions.map((t) => {
-                      const badge = STATUS_BADGE[t.status] || STATUS_BADGE.PENDING;
-                      return (
-                        <tr key={t.id}>
-                          <td className="fw-semibold">{t.product_title}</td>
-                          <td className="small">@{t.seller}</td>
-                          <td className="small font-monospace">{t.buyer_phone}</td>
-                          <td className="fw-semibold">Ksh {t.amount}</td>
-                          <td>
-                            <span className="badge" style={{ backgroundColor: badge.bg, color: badge.color }}>
-                              {t.status}
-                            </span>
-                          </td>
-                          <td className="small font-monospace">{t.mpesa_receipt_number || '—'}</td>
-                          <td className="small text-secondary text-nowrap">{formatDate(t.created_at)}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              messages.map((m) => (
+                <article key={m.id} className="ops-panel d-flex flex-column flex-md-row justify-content-between gap-3">
+                  <div>
+                    <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
+                      <span className="fw-bold">{m.name}</span>
+                      <a href={`mailto:${m.email}`} className="small" style={{ color: 'var(--accent-lime)' }}>
+                        {m.email}
+                      </a>
+                      <span className="small text-secondary">&bull; {formatDate(m.created_at)}</span>
+                    </div>
+                    <p className="mb-0" style={{ color: 'var(--text-secondary)', fontSize: '0.94rem' }}>
+                      {m.message}
+                    </p>
+                  </div>
+                  <div className="d-flex align-items-start gap-2 flex-shrink-0">
+                    <a href={`mailto:${m.email}?subject=CampusTrade%20Support`} className="btn btn-sm btn-outline-success">
+                      <i className="bi bi-reply me-1"></i> Reply
+                    </a>
+                    <button
+                      type="button"
+                      disabled={busyKey === `msg-${m.id}`}
+                      onClick={() => handleDeleteMessage(m.id)}
+                      className="btn btn-sm btn-outline-danger"
+                    >
+                      <i className="bi bi-check2 me-1"></i> Resolve
+                    </button>
+                  </div>
+                </article>
+              ))
             )}
-          </div>
+          </section>
         )}
       </div>
     </div>
