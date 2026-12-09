@@ -13,6 +13,12 @@ class MpesaTransaction(models.Model):
         ('DIRECT', 'Direct'),
         ('CART', 'Cart'),
         ('CHATBOT', 'CampusBot'),
+        ('PASS', 'Semester Pass'),
+    ]
+    PAYOUT_STATUS_CHOICES = [
+        ('NOT_REQUIRED', 'Platform Revenue'),
+        ('PENDING', 'Pending Payout'),
+        ('SETTLED', 'Settled to Seller'),
     ]
 
     product = models.ForeignKey(
@@ -34,6 +40,11 @@ class MpesaTransaction(models.Model):
     buyer_phone = models.CharField(max_length=15)
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     channel = models.CharField(max_length=20, choices=CHANNEL_CHOICES, default='DIRECT')
+    payout_status = models.CharField(
+        max_length=20,
+        choices=PAYOUT_STATUS_CHOICES,
+        default='PENDING',
+    )
     merchant_request_id = models.CharField(max_length=100, blank=True)
     checkout_request_id = models.CharField(max_length=100, unique=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='PENDING')
@@ -43,5 +54,10 @@ class MpesaTransaction(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
-        label = self.product.title if self.product else f"Cart Order ({self.items.count()} items)"
+        if self.channel == 'PASS':
+            label = f"Semester Pass (@{self.seller.username})"
+        elif self.product:
+            label = self.product.title
+        else:
+            label = f"Cart Order ({self.items.count()} items)"
         return f"{label} - {self.buyer_phone} ({self.status})"

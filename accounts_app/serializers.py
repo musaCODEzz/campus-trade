@@ -1,14 +1,20 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
+from .models import get_seller_quota_status
 
 
 class UserSerializer(serializers.ModelSerializer):
     """
-    Serializes basic user profile info including admin flag.
+    Serializes user profile info including admin flag and live listing quota.
     """
+    quota = serializers.SerializerMethodField()
+
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'is_staff']
+        fields = ['id', 'username', 'email', 'is_staff', 'quota']
+
+    def get_quota(self, obj):
+        return get_seller_quota_status(obj)
 
 
 class RegisterSerializer(serializers.ModelSerializer):

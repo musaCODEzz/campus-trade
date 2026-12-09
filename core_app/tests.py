@@ -70,6 +70,42 @@ class AdminDashboardAPITests(APITestCase):
         self.assertEqual(len(analytics['category_breakdown']), 6)
         self.assertEqual(len(analytics['daily_trend']), 7)
 
+    def test_admin_settle_payout_toggle_and_pass_rejection(self):
+        order_txn = MpesaTransaction.objects.create(
+            seller=self.student,
+            buyer=self.student,
+            buyer_phone='254712345678',
+            amount='1500.00',
+            channel='CART',
+            status='PAID',
+            payout_status='PENDING',
+            checkout_request_id='ws_CO_SETTLE_1',
+        )
+        pass_txn = MpesaTransaction.objects.create(
+            seller=self.student,
+            buyer=self.student,
+            buyer_phone='254712345678',
+            amount='150.00',
+            channel='PASS',
+            status='PAID',
+            payout_status='NOT_REQUIRED',
+            checkout_request_id='ws_CO_SETTLE_PASS',
+        )
+
+        self.client.force_authenticate(user=self.admin)
+        dash = self.client.get('/api/admin/dashboard/')
+        self.assertEqual(dash.data['analytics']['pass_revenue'], '150.00')
+        self.assertEqual(dash.data['analytics']['pending_payouts_total'], '1500.00')
+
+        # Item order settles cleanly
+        settle_res = self.client.patch(f'/api/admin/transactions/{order_txn.id}/settle/')
+        self.assertEqual(settle_res.status_code, 200)
+        self.assertEqual(settle_res.data['payout_status'], 'SETTLED')
+
+        # Semester Pass rejects payout toggle
+        pass_res = self.client.patch(f'/api/admin/transactions/{pass_txn.id}/settle/')
+        self.assertEqual(pass_res.status_code, 400)
+
 
 class CampusBotAPITests(APITestCase):
     def setUp(self):

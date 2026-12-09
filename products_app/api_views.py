@@ -1,5 +1,7 @@
-from rest_framework import generics, permissions, filters
+from rest_framework import generics, permissions, filters, status
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
+from rest_framework.response import Response
+from accounts_app.models import get_seller_quota_status
 from .models import Product, ProductImage
 from .serializers import ProductSerializer
 from .permissions import IsSellerOrReadOnly
@@ -31,6 +33,22 @@ class ProductListCreateView(generics.ListCreateAPIView):
         if self.request.method == 'POST':
             return [permissions.IsAuthenticated()]
         return [permissions.AllowAny()]
+
+    def create(self, request, *args, **kwargs):
+        quota = get_seller_quota_status(request.user)
+        if not quota['can_post']:
+            return Response(
+                {
+                    'code': 'QUOTA_EXCEEDED',
+                    'error': (
+                        f"Free limit reached ({quota['active_listings']}/{quota['free_limit']} active listings). "
+                        f"Activate your Semester Pass (Ksh {quota['pass_price']} for 4 months) via M-Pesa to post more items."
+                    ),
+                    'quota': quota,
+                },
+                status=status.HTTP_402_PAYMENT_REQUIRED,
+            )
+        return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
         product = serializer.save(seller=self.request.user)

@@ -4,6 +4,7 @@ from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts_app.models import SEMESTER_PASS_PRICE, SellerProfile, get_seller_quota_status
 from products_app.models import CartItem, Product
 from .models import MpesaTransaction
 from .mpesa import format_kenyan_phone, initiate_stk_push
@@ -68,6 +69,7 @@ class STKPushAPIView(APIView):
             buyer_phone=formatted_phone,
             amount=product.price,
             channel='DIRECT',
+            payout_status='PENDING',
             merchant_request_id=daraja_res.get('MerchantRequestID', ''),
             checkout_request_id=daraja_res['CheckoutRequestID'],
             status='PENDING',
@@ -85,11 +87,83 @@ class STKPushAPIView(APIView):
         )
 
 
+class SemesterPassSTKPushAPIView(APIView):
+    """
+    POST /api/mpesa/semester-pass/
+    Triggers a Ksh 150 M-Pesa STK Push to unlock unlimited active listings for 1 semester (4 months).
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        phone_number = request.data.get('phone_number')
+        if not phone_number:
+            return Response(
+                {'error': 'Please enter your Safaricom M-Pesa phone number.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        profile, _ = SellerProfile.objects.get_or_create(user=request.user)
+        if profile.has_active_pass:
+            return Response(
+                {'error': 'Your Semester Pass is already active.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            formatted_phone = format_kenyan_phone(phone_number)
+            daraja_res = initiate_stk_push(
+                phone=formatted_phone,
+                amount=SEMESTER_PASS_PRICE,
+                account_reference=f'CT-PASS-{request.user.id}',
+                transaction_desc='Semester Pass',
+            )
+        except ValueError as err:
+            return Response({'error': str(err)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as err:
+            return Response(
+                {'error': f'Failed to reach Safaricom: {err}'},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        if daraja_res.get('ResponseCode') != '0':
+            return Response(
+                {'error': daraja_res.get('ResponseDescription', 'STK Push was rejected.')},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        transaction = MpesaTransaction.objects.create(
+            product=None,
+            seller=request.user,
+            buyer=request.user,
+            buyer_phone=formatted_phone,
+            amount=SEMESTER_PASS_PRICE,
+            channel='PASS',
+            payout_status='NOT_REQUIRED',
+            merchant_request_id=daraja_res.get('MerchantRequestID', ''),
+            checkout_request_id=daraja_res['CheckoutRequestID'],
+            status='PENDING',
+            result_desc=daraja_res.get('CustomerMessage', ''),
+        )
+
+        return Response(
+            {
+                'transaction_id': transaction.id,
+                'checkout_request_id': transaction.checkout_request_id,
+                'amount': f'{SEMESTER_PASS_PRICE:.2f}',
+                'customer_message': daraja_res.get(
+                    'CustomerMessage',
+                    'Check your phone to pay Ksh 150 and unlock your 4-month Semester Pass.',
+                ),
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
 class MpesaCallbackAPIView(APIView):
     """
     POST /api/mpesa/callback/
-    Webhook called by Safaricom after buyer enters or cancels their M-Pesa PIN.
-    Supports both single-item and multi-item cart/chatbot orders.
+    Webhook called by Safaricom after user enters or cancels their M-Pesa PIN.
+    Handles single-item orders, Cart/CampusBot orders, and Ksh 150 Semester Passes.
     """
     permission_classes = [permissions.AllowAny]
 
@@ -134,15 +208,22 @@ class MpesaCallbackAPIView(APIView):
                 transaction.status = 'PAID'
                 transaction.mpesa_receipt_number = metadata.get('MpesaReceiptNumber')
                 transaction.result_desc = result_desc
+                if transaction.channel == 'PASS':
+                    transaction.payout_status = 'NOT_REQUIRED'
                 transaction.save()
 
-                sold_ids = set(transaction.items.values_list('id', flat=True))
-                if transaction.product_id:
-                    sold_ids.add(transaction.product_id)
+                if transaction.channel == 'PASS':
+                    target_user = transaction.buyer or transaction.seller
+                    profile, _ = SellerProfile.objects.get_or_create(user=target_user)
+                    profile.activate_semester_pass()
+                else:
+                    sold_ids = set(transaction.items.values_list('id', flat=True))
+                    if transaction.product_id:
+                        sold_ids.add(transaction.product_id)
 
-                if sold_ids:
-                    Product.objects.filter(id__in=sold_ids).update(is_sold=True)
-                    CartItem.objects.filter(product_id__in=sold_ids).delete()
+                    if sold_ids:
+                        Product.objects.filter(id__in=sold_ids).update(is_sold=True)
+                        CartItem.objects.filter(product_id__in=sold_ids).delete()
         else:
             transaction.status = 'FAILED'
             transaction.result_desc = result_desc
@@ -154,7 +235,7 @@ class MpesaCallbackAPIView(APIView):
 class TransactionStatusAPIView(APIView):
     """
     GET /api/mpesa/status/<checkout_request_id>/
-    Polled by React (Direct, Cart, and CampusBot) to show live confirmation.
+    Polled by React (Direct, Cart, CampusBot, and Semester Pass) for live confirmation.
     """
     permission_classes = [permissions.IsAuthenticated]
 
@@ -186,13 +267,21 @@ class TransactionStatusAPIView(APIView):
             all_sold = transaction.status == 'PAID'
             items_count = 0
 
-        return Response({
+        payload = {
             'status': transaction.status,
             'mpesa_receipt_number': transaction.mpesa_receipt_number,
             'result_desc': transaction.result_desc,
             'amount': str(transaction.amount),
             'buyer_phone': transaction.buyer_phone,
             'channel': transaction.channel,
+            'payout_status': transaction.payout_status,
             'items_count': items_count,
             'product_is_sold': all_sold,
-        })
+        }
+
+        if transaction.channel == 'PASS':
+            quota = get_seller_quota_status(request.user)
+            payload['pass_active'] = quota['has_semester_pass']
+            payload['pass_expires_at'] = quota['pass_expires_at']
+
+        return Response(payload)

@@ -170,3 +170,93 @@ class MpesaIntegrationTests(APITestCase):
         self.product.refresh_from_db()
         self.assertEqual(txn.status, 'FAILED')
         self.assertFalse(self.product.is_sold)
+
+    @patch('payments_app.api_views.initiate_stk_push')
+    def test_semester_pass_quota_blocks_third_item_until_mpesa_paid(self, mock_stk):
+        mock_stk.return_value = {
+            'MerchantRequestID': 'M-PASS-1',
+            'CheckoutRequestID': 'ws_CO_PASS_150',
+            'ResponseCode': '0',
+            'CustomerMessage': 'Check phone to pay Ksh 150',
+        }
+
+        student = User.objects.create_user(username='quota_student', password='password123')
+        self.client.force_authenticate(user=student)
+
+        # Items 1 & 2 succeed on Free Tier
+        for idx in (1, 2):
+            r = self.client.post(
+                '/api/products/',
+                {
+                    'title': f'Free Item {idx}',
+                    'description': 'Campus item',
+                    'price': '500.00',
+                    'category': 'textbooks',
+                    'condition': 'like_new',
+                },
+            )
+            self.assertEqual(r.status_code, 201)
+
+        # Item 3 blocked with 402 QUOTA_EXCEEDED
+        blocked = self.client.post(
+            '/api/products/',
+            {
+                'title': 'Third Item Blocked',
+                'description': 'Should require Semester Pass',
+                'price': '800.00',
+                'category': 'other',
+                'condition': 'like_new',
+            },
+        )
+        self.assertEqual(blocked.status_code, 402)
+        self.assertEqual(blocked.data['code'], 'QUOTA_EXCEEDED')
+        self.assertEqual(blocked.data['quota']['pass_price'], '150.00')
+
+        # Student triggers Ksh 150 Semester Pass STK Push
+        pass_res = self.client.post('/api/mpesa/semester-pass/', {'phone_number': '0719328248'})
+        self.assertEqual(pass_res.status_code, 201)
+        self.assertEqual(pass_res.data['amount'], '150.00')
+        txn = MpesaTransaction.objects.get(checkout_request_id='ws_CO_PASS_150')
+        self.assertEqual(txn.channel, 'PASS')
+        self.assertEqual(txn.payout_status, 'NOT_REQUIRED')
+
+        # Safaricom callback confirms Ksh 150 payment
+        self.client.force_authenticate(user=None)
+        cb_res = self.client.post(
+            '/api/mpesa/callback/',
+            {
+                'Body': {
+                    'stkCallback': {
+                        'CheckoutRequestID': 'ws_CO_PASS_150',
+                        'ResultCode': 0,
+                        'ResultDesc': 'Processed successfully',
+                        'CallbackMetadata': {
+                            'Item': [
+                                {'Name': 'Amount', 'Value': 150},
+                                {'Name': 'MpesaReceiptNumber', 'Value': 'PASS150OK'},
+                            ]
+                        },
+                    }
+                }
+            },
+            format='json',
+        )
+        self.assertEqual(cb_res.status_code, 200)
+
+        # Poll confirms Semester Pass active; Item 3 now publishes cleanly!
+        self.client.force_authenticate(user=student)
+        poll_res = self.client.get('/api/mpesa/status/ws_CO_PASS_150/')
+        self.assertEqual(poll_res.status_code, 200)
+        self.assertTrue(poll_res.data['pass_active'])
+
+        third_ok = self.client.post(
+            '/api/products/',
+            {
+                'title': 'Third Item Unlocked',
+                'description': 'Posted with Semester Pass',
+                'price': '800.00',
+                'category': 'other',
+                'condition': 'like_new',
+            },
+        )
+        self.assertEqual(third_ok.status_code, 201)

@@ -11,6 +11,7 @@ export default function ProductForm({
   loadingLabel,
   initialValues,
   existingImages = [],
+  banner = null,
   onSubmit,
 }) {
   const [title, setTitle] = useState(initialValues?.title || '');
@@ -117,6 +118,8 @@ export default function ProductForm({
             {subheading}
           </p>
         </div>
+
+        {banner}
 
         {error && (
           <div
