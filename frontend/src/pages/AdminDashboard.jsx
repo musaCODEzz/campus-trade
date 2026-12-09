@@ -24,9 +24,16 @@ const STATUS_BADGE = {
 };
 
 const CHANNEL_BADGE = {
+  PASS: { label: 'Semester Pass', bg: '#fef3c7', color: '#92400e', icon: 'bi-patch-check-fill' },
   CHATBOT: { label: 'CampusBot', bg: '#ecfdf5', color: '#047857', icon: 'bi-chat-dots' },
   CART: { label: 'Cart', bg: '#eff6ff', color: '#1d4ed8', icon: 'bi-bag-check' },
   DIRECT: { label: 'Direct', bg: '#f1f5f9', color: '#334155', icon: 'bi-person-check' },
+};
+
+const PAYOUT_BADGE = {
+  NOT_REQUIRED: { label: 'Platform Fee', bg: '#ecfdf5', color: '#047857' },
+  PENDING: { label: 'Pending Payout', bg: '#fef3c7', color: '#92400e' },
+  SETTLED: { label: 'Settled', bg: '#dcfce7', color: '#166534' },
 };
 
 const DONUT_COLORS = {
@@ -176,9 +183,26 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleTogglePayout = async (txnId) => {
+    setBusyKey(`payout-${txnId}`);
+    try {
+      const updated = await adminService.settleTransaction(txnId);
+      setData((prev) => ({
+        ...prev,
+        transactions: prev.transactions.map((t) =>
+          t.id === txnId ? { ...t, payout_status: updated.payout_status } : t
+        ),
+      }));
+    } catch (err) {
+      setError(err.response?.data?.error || 'Could not update payout status.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const handleExportCsv = () => {
     const txns = data?.transactions || [];
-    const headers = ['ID', 'Item/Order', 'Channel', 'Seller', 'Buyer Phone', 'Amount (Ksh)', 'Status', 'Receipt', 'Date'];
+    const headers = ['ID', 'Item/Order', 'Channel', 'Seller', 'Buyer Phone', 'Amount (Ksh)', 'Status', 'Payout Status', 'Receipt', 'Date'];
     const escapeCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
     const rows = txns.map((t) =>
       [
@@ -189,6 +213,7 @@ export default function AdminDashboard() {
         t.buyer_phone,
         t.amount,
         t.status,
+        t.payout_status || 'PENDING',
         t.mpesa_receipt_number || '',
         t.created_at,
       ]
@@ -257,8 +282,6 @@ export default function AdminDashboard() {
   const dailyTrend = analytics.daily_trend || [];
   const activityFeed = analytics.activity_feed || [];
 
-  const totalListings = products.length || 1;
-  const soldRatio = Math.round(((stats.sold_products || 0) / totalListings) * 100);
   const pendingPaymentsCount = (analytics.payment_status_breakdown || []).find((s) => s.key === 'PENDING')?.count || 0;
   const todayLabel = new Date().toLocaleDateString('en-US', {
     weekday: 'long',
@@ -323,8 +346,12 @@ export default function AdminDashboard() {
               <span className="ops-health-ok">{stats.active_products ?? 0}</span>
             </div>
             <div className="ops-stack-row">
-              <span>Items sold</span>
-              <span className="ops-health-ok">{stats.sold_products ?? 0}</span>
+              <span>Active Passes</span>
+              <span className="ops-health-ok">{analytics.active_passes_count ?? 0}</span>
+            </div>
+            <div className="ops-stack-row">
+              <span>Pass Revenue</span>
+              <span className="ops-health-ok">{formatKsh(analytics.pass_revenue)}</span>
             </div>
             <div className="ops-stack-row">
               <span>Pending M-Pesa</span>
@@ -467,16 +494,16 @@ export default function AdminDashboard() {
 
                     <div className="ops-hero-metrics">
                       <div className="ops-hero-mini">
+                        <span>Semester Passes</span>
+                        <strong>{formatKsh(analytics.pass_revenue)}</strong>
+                      </div>
+                      <div className="ops-hero-mini">
                         <span>Active Inventory</span>
                         <strong>{formatKsh(analytics.inventory_value)}</strong>
                       </div>
                       <div className="ops-hero-mini">
-                        <span>Sell-Through</span>
-                        <strong>{soldRatio}%</strong>
-                      </div>
-                      <div className="ops-hero-mini">
-                        <span>Students</span>
-                        <strong>{stats.total_users ?? 0}</strong>
+                        <span>Pending Payouts</span>
+                        <strong>{formatKsh(analytics.pending_payouts_total)}</strong>
                       </div>
                     </div>
                   </div>
@@ -897,10 +924,11 @@ export default function AdminDashboard() {
                     <tr>
                       <th scope="col">Order / Item</th>
                       <th scope="col">Channel</th>
-                      <th scope="col">Seller</th>
-                      <th scope="col">Buyer Phone</th>
+                      <th scope="col">User / Seller</th>
+                      <th scope="col">Phone</th>
                       <th scope="col">Amount</th>
                       <th scope="col">Status</th>
+                      <th scope="col">Payout</th>
                       <th scope="col">Receipt</th>
                       <th scope="col">Date</th>
                     </tr>
@@ -909,6 +937,8 @@ export default function AdminDashboard() {
                     {filteredTransactions.map((t) => {
                       const badge = STATUS_BADGE[t.status] || STATUS_BADGE.PENDING;
                       const ch = CHANNEL_BADGE[t.channel] || CHANNEL_BADGE.DIRECT;
+                      const payout = PAYOUT_BADGE[t.payout_status] || PAYOUT_BADGE.PENDING;
+                      const isPass = t.channel === 'PASS';
                       return (
                         <tr key={t.id}>
                           <td className="fw-semibold">{t.product_title}</td>
@@ -928,6 +958,33 @@ export default function AdminDashboard() {
                             <span className="badge" style={{ backgroundColor: badge.bg, color: badge.color }}>
                               {t.status}
                             </span>
+                          </td>
+                          <td>
+                            {isPass ? (
+                              <span
+                                className="badge"
+                                style={{ backgroundColor: PAYOUT_BADGE.NOT_REQUIRED.bg, color: PAYOUT_BADGE.NOT_REQUIRED.color }}
+                              >
+                                Platform Fee
+                              </span>
+                            ) : t.status === 'PAID' ? (
+                              <div className="d-flex align-items-center gap-1">
+                                <span className="badge" style={{ backgroundColor: payout.bg, color: payout.color }}>
+                                  {payout.label}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={busyKey === `payout-${t.id}`}
+                                  onClick={() => handleTogglePayout(t.id)}
+                                  className="btn btn-outline-secondary btn-sm py-0 px-2"
+                                  style={{ fontSize: '0.72rem' }}
+                                >
+                                  {t.payout_status === 'SETTLED' ? 'Undo' : 'Settle'}
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-secondary small">—</span>
+                            )}
                           </td>
                           <td className="small font-monospace fw-semibold">{t.mpesa_receipt_number || '—'}</td>
                           <td className="small text-secondary text-nowrap">{formatDate(t.created_at)}</td>
@@ -951,6 +1008,7 @@ export default function AdminDashboard() {
                     <th scope="col">Student</th>
                     <th scope="col">Email</th>
                     <th scope="col">Role</th>
+                    <th scope="col">Plan</th>
                     <th scope="col">Listings</th>
                     <th scope="col">Joined</th>
                     <th scope="col">Status</th>
@@ -979,6 +1037,19 @@ export default function AdminDashboard() {
                         >
                           {u.is_staff ? 'Staff Admin' : 'Student'}
                         </span>
+                      </td>
+                      <td>
+                        {u.is_staff ? (
+                          <span className="small text-secondary">Unlimited</span>
+                        ) : u.has_semester_pass ? (
+                          <span className="badge" style={{ backgroundColor: '#fef3c7', color: '#92400e' }}>
+                            Semester Pass
+                          </span>
+                        ) : (
+                          <span className="small text-secondary">
+                            Free ({u.active_listings ?? 0}/2)
+                          </span>
+                        )}
                       </td>
                       <td className="fw-semibold">{u.listing_count}</td>
                       <td className="small text-secondary text-nowrap">{formatDate(u.date_joined)}</td>

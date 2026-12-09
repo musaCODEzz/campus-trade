@@ -73,6 +73,14 @@ export const authService = {
     return userRes.data;
   },
 
+  // Fetch fresh user profile + live listing quota from server
+  refreshUser: async () => {
+    if (!localStorage.getItem('access_token')) return null;
+    const res = await api.get('/auth/user/');
+    localStorage.setItem('user', JSON.stringify(res.data));
+    return res.data;
+  },
+
   // Register a new student account
   register: async (username, email, password) => {
     const res = await api.post('/auth/register/', { username, email, password });
@@ -155,6 +163,14 @@ export const mpesaService = {
     const res = await api.get(`/mpesa/status/${checkoutRequestId}/`);
     return res.data;
   },
+
+  // POST /api/mpesa/semester-pass/
+  buySemesterPass: async (phoneNumber) => {
+    const res = await api.post('/mpesa/semester-pass/', {
+      phone_number: phoneNumber,
+    });
+    return res.data;
+  },
 };
 
 // ─── Cart Service ───
@@ -223,6 +239,12 @@ export const adminService = {
   // DELETE /api/admin/messages/:id/
   deleteMessage: async (messageId) => {
     const res = await api.delete(`/admin/messages/${messageId}/`);
+    return res.data;
+  },
+
+  // PATCH /api/admin/transactions/:id/settle/
+  settleTransaction: async (transactionId) => {
+    const res = await api.patch(`/admin/transactions/${transactionId}/settle/`);
     return res.data;
   },
 };

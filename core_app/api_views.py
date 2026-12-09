@@ -10,6 +10,7 @@ from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts_app.models import get_seller_quota_status
 from payments_app.models import MpesaTransaction
 from products_app.models import Product
 from products_app.serializers import ProductSerializer
@@ -26,6 +27,7 @@ CATEGORY_LABELS = {
 }
 
 CHANNEL_LABELS = {
+    'PASS': 'Semester Pass',
     'DIRECT': 'Direct',
     'CART': 'Cart',
     'CHATBOT': 'CampusBot',
@@ -37,8 +39,8 @@ HIGH_PRICE_OUTLIER_THRESHOLD = Decimal('150000.00')
 class AdminDashboardAPIView(APIView):
     """
     GET /api/admin/dashboard/
-    Staff-only telemetry endpoint returning KPIs, interactive chart series,
-    smart outlier moderation flags, live activity timeline, and full records.
+    Staff-only endpoint returning KPIs, interactive chart series,
+    Semester Pass revenue vs. order payouts, and moderation data.
     """
     permission_classes = [permissions.IsAdminUser]
 
@@ -53,10 +55,18 @@ class AdminDashboardAPIView(APIView):
         ).data
 
         users_list = list(
-            User.objects.annotate(listing_count=Count('products')).order_by('-date_joined')
+            User.objects.select_related('seller_profile')
+            .annotate(listing_count=Count('products'))
+            .order_by('-date_joined')
         )
-        users_data = [
-            {
+        users_data = []
+        active_passes_count = 0
+        for u in users_list:
+            quota = get_seller_quota_status(u)
+            if quota['has_semester_pass']:
+                active_passes_count += 1
+            plan = 'Admin' if u.is_staff else ('Semester Pass' if quota['has_semester_pass'] else 'Free')
+            users_data.append({
                 'id': u.id,
                 'username': u.username,
                 'email': u.email,
@@ -64,9 +74,11 @@ class AdminDashboardAPIView(APIView):
                 'is_active': u.is_active,
                 'date_joined': u.date_joined,
                 'listing_count': u.listing_count,
-            }
-            for u in users_list
-        ]
+                'active_listings': quota['active_listings'],
+                'plan': plan,
+                'has_semester_pass': quota['has_semester_pass'],
+                'pass_expires_at': quota['pass_expires_at'],
+            })
 
         messages_data = list(
             ContactMessage.objects.order_by('-created_at').values(
@@ -83,7 +95,9 @@ class AdminDashboardAPIView(APIView):
         for t in transactions_list:
             linked_items = list(t.items.all())
             items_count = len(linked_items) if linked_items else (1 if t.product_id else 0)
-            if t.product:
+            if t.channel == 'PASS':
+                product_title = 'Semester Pass (4 Months)'
+            elif t.product:
                 product_title = t.product.title
             elif linked_items:
                 product_title = (
@@ -104,6 +118,7 @@ class AdminDashboardAPIView(APIView):
                 'amount': str(t.amount),
                 'status': t.status,
                 'channel': t.channel,
+                'payout_status': 'NOT_REQUIRED' if t.channel == 'PASS' else t.payout_status,
                 'items_count': items_count,
                 'mpesa_receipt_number': t.mpesa_receipt_number,
                 'result_desc': t.result_desc,
@@ -114,6 +129,20 @@ class AdminDashboardAPIView(APIView):
             MpesaTransaction.objects.filter(status='PAID').aggregate(total=Sum('amount'))['total']
             or Decimal('0.00')
         )
+        pass_revenue = sum(
+            (t.amount for t in transactions_list if t.status == 'PAID' and t.channel == 'PASS'),
+            Decimal('0.00'),
+        )
+        order_volume = sum(
+            (t.amount for t in transactions_list if t.status == 'PAID' and t.channel != 'PASS'),
+            Decimal('0.00'),
+        )
+        pending_payout_txns = [
+            t for t in transactions_list
+            if t.status == 'PAID' and t.channel != 'PASS' and t.payout_status == 'PENDING'
+        ]
+        pending_payouts_total = sum((t.amount for t in pending_payout_txns), Decimal('0.00'))
+
         active_products = [p for p in products_list if not p.is_sold]
         sold_products = [p for p in products_list if p.is_sold]
         inventory_value = sum((p.price for p in active_products), Decimal('0.00'))
@@ -122,7 +151,6 @@ class AdminDashboardAPIView(APIView):
         total_txns = len(transactions_list)
         conversion_rate = round((paid_count / total_txns) * 100, 1) if total_txns else 0.0
 
-        # Category Breakdown (for Bar Chart)
         category_breakdown = []
         for code, label in CATEGORY_LABELS.items():
             cat_items = [p for p in products_list if p.category == code]
@@ -138,7 +166,6 @@ class AdminDashboardAPIView(APIView):
                 'value': float(cat_val),
             })
 
-        # M-Pesa Status Breakdown (for Donut Chart)
         payment_status_breakdown = []
         for status_key, status_label in [('PAID', 'Paid'), ('PENDING', 'Pending'), ('FAILED', 'Failed')]:
             matching = [t for t in transactions_list if t.status == status_key]
@@ -149,7 +176,6 @@ class AdminDashboardAPIView(APIView):
                 'amount': float(sum((t.amount for t in matching), Decimal('0.00'))),
             })
 
-        # Checkout Channel Attribution (Direct vs Cart vs CampusBot AI)
         channel_breakdown = []
         for ch_key, ch_label in CHANNEL_LABELS.items():
             matching = [t for t in transactions_list if t.channel == ch_key]
@@ -161,7 +187,6 @@ class AdminDashboardAPIView(APIView):
                 'amount': float(sum((t.amount for t in matching if t.status == 'PAID'), Decimal('0.00'))),
             })
 
-        # 7-Day Activity Trend in Africa/Nairobi timezone (for Area Chart)
         nairobi_tz = ZoneInfo('Africa/Nairobi')
         today = timezone.now().astimezone(nairobi_tz).date()
         daily_map = {}
@@ -190,7 +215,6 @@ class AdminDashboardAPIView(APIView):
                 if t.status == 'PAID':
                     daily_map[d]['revenue'] += float(t.amount)
 
-        # Smart Price-Outlier Moderation Guard
         flagged_listings = [
             {
                 'id': p.id,
@@ -204,7 +228,6 @@ class AdminDashboardAPIView(APIView):
             if p.price >= HIGH_PRICE_OUTLIER_THRESHOLD
         ]
 
-        # Unified Chronological Live Activity Feed (top 10 events)
         raw_events = []
         for p in products_list[:8]:
             raw_events.append({
@@ -215,11 +238,16 @@ class AdminDashboardAPIView(APIView):
                 'timestamp': p.created_at,
             })
         for t in transactions_list[:8]:
+            event_title = (
+                f'Semester Pass {t.status} · Ksh {t.amount}'
+                if t.channel == 'PASS'
+                else f'M-Pesa {t.status} · Ksh {t.amount}'
+            )
             raw_events.append({
                 'id': f'txn-{t.id}',
                 'type': 'payment',
-                'title': f'M-Pesa {t.status} · Ksh {t.amount}',
-                'subtitle': f'{CHANNEL_LABELS.get(t.channel, t.channel)} · {t.buyer_phone}',
+                'title': event_title,
+                'subtitle': f'{CHANNEL_LABELS.get(t.channel, t.channel)} · @{t.seller.username}',
                 'timestamp': t.created_at,
             })
         for u in users_list[:6]:
@@ -256,6 +284,11 @@ class AdminDashboardAPIView(APIView):
                 'inventory_value': f'{inventory_value:.2f}',
                 'conversion_rate': conversion_rate,
                 'paid_count': paid_count,
+                'pass_revenue': f'{pass_revenue:.2f}',
+                'order_volume': f'{order_volume:.2f}',
+                'active_passes_count': active_passes_count,
+                'pending_payouts_count': len(pending_payout_txns),
+                'pending_payouts_total': f'{pending_payouts_total:.2f}',
                 'category_breakdown': category_breakdown,
                 'payment_status_breakdown': payment_status_breakdown,
                 'channel_breakdown': channel_breakdown,
@@ -267,6 +300,38 @@ class AdminDashboardAPIView(APIView):
             'users': users_data,
             'messages': messages_data,
             'transactions': transactions_data,
+        })
+
+
+class AdminSettlePayoutAPIView(APIView):
+    """
+    PATCH /api/admin/transactions/<pk>/settle/
+    Marks a PAID item order as SETTLED to the seller (or back to PENDING).
+    Semester Pass payments are pure platform revenue and cannot be marked as seller payouts.
+    """
+    permission_classes = [permissions.IsAdminUser]
+
+    def patch(self, request, pk):
+        txn = get_object_or_404(MpesaTransaction, pk=pk)
+
+        if txn.channel == 'PASS':
+            return Response(
+                {'error': 'Semester Pass payments are platform revenue and do not require seller payout.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if txn.status != 'PAID':
+            return Response(
+                {'error': 'Only PAID item orders can be marked as settled.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        txn.payout_status = 'PENDING' if txn.payout_status == 'SETTLED' else 'SETTLED'
+        txn.save(update_fields=['payout_status', 'updated_at'])
+
+        return Response({
+            'id': txn.id,
+            'payout_status': txn.payout_status,
         })
 
 

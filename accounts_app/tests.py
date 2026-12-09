@@ -47,3 +47,7 @@ class AccountsAuthTests(APITestCase):
         self.assertEqual(me_res.status_code, 200)
         self.assertEqual(me_res.data['username'], 'staff_demo')
         self.assertTrue(me_res.data['is_staff'])
+        self.assertIn('quota', me_res.data)
+        self.assertEqual(me_res.data['quota']['free_limit'], 2)
+        self.assertEqual(me_res.data['quota']['pass_price'], '150.00')
+        self.assertTrue(me_res.data['quota']['can_post'])
