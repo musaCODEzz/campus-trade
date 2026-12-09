@@ -1,10 +1,14 @@
 import io
 import tempfile
+from unittest.mock import patch
 from PIL import Image
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from rest_framework.test import APITestCase
+
+from payments_app.models import MpesaTransaction
+from .models import CartItem, Product
 
 
 def make_test_image(name='test.jpg'):
@@ -86,3 +90,87 @@ class ProductImagesAndPermissionsTests(APITestCase):
             )
             self.assertEqual(res.status_code, 400)
             self.assertIn('price', res.data)
+
+
+class CartAndMultiItemCheckoutTests(APITestCase):
+    def setUp(self):
+        self.seller = User.objects.create_user(username='cart_seller', password='password123')
+        self.buyer = User.objects.create_user(username='cart_buyer', password='password123')
+        self.p1 = Product.objects.create(
+            title='Electric Kettle',
+            description='Fast boil',
+            price='1500.00',
+            category='appliances',
+            condition='like_new',
+            seller=self.seller,
+        )
+        self.p2 = Product.objects.create(
+            title='Study Lamp',
+            description='Rechargeable LED',
+            price='1200.00',
+            category='hostel',
+            condition='brand_new',
+            seller=self.seller,
+        )
+
+    @patch('products_app.cart_views.initiate_stk_push')
+    def test_cart_add_checkout_and_callback_marks_all_items_sold(self, mock_stk):
+        mock_stk.return_value = {
+            'ResponseCode': '0',
+            'MerchantRequestID': 'M-CART-1',
+            'CheckoutRequestID': 'ws_CO_CART_001',
+            'CustomerMessage': 'Enter PIN',
+        }
+
+        self.client.force_authenticate(user=self.buyer)
+
+        # Add both products to cart
+        res1 = self.client.post('/api/cart/', {'product_id': self.p1.id})
+        self.assertEqual(res1.status_code, 201)
+        res2 = self.client.post('/api/cart/', {'product_id': self.p2.id})
+        self.assertEqual(res2.status_code, 201)
+        self.assertEqual(res2.data['count'], 2)
+        self.assertEqual(res2.data['total'], '2700.00')
+
+        # Checkout entire cart via M-Pesa
+        checkout_res = self.client.post('/api/cart/checkout/', {'phone_number': '0712345678'})
+        self.assertEqual(checkout_res.status_code, 201)
+        self.assertEqual(checkout_res.data['amount'], '2700.00')
+        self.assertEqual(checkout_res.data['item_count'], 2)
+
+        txn = MpesaTransaction.objects.get(checkout_request_id='ws_CO_CART_001')
+        self.assertEqual(txn.channel, 'CART')
+        self.assertEqual(txn.items.count(), 2)
+
+        # Buyer can poll transaction status
+        status_res = self.client.get('/api/mpesa/status/ws_CO_CART_001/')
+        self.assertEqual(status_res.status_code, 200)
+        self.assertEqual(status_res.data['channel'], 'CART')
+
+        # Safaricom callback confirms full Ksh 2700 payment
+        cb_res = self.client.post(
+            '/api/mpesa/callback/',
+            {
+                'Body': {
+                    'stkCallback': {
+                        'CheckoutRequestID': 'ws_CO_CART_001',
+                        'ResultCode': 0,
+                        'ResultDesc': 'Success',
+                        'CallbackMetadata': {
+                            'Item': [
+                                {'Name': 'Amount', 'Value': 2700},
+                                {'Name': 'MpesaReceiptNumber', 'Value': 'CART999XYZ'},
+                            ]
+                        },
+                    }
+                }
+            },
+            format='json',
+        )
+        self.assertEqual(cb_res.status_code, 200)
+
+        self.p1.refresh_from_db()
+        self.p2.refresh_from_db()
+        self.assertTrue(self.p1.is_sold)
+        self.assertTrue(self.p2.is_sold)
+        self.assertEqual(CartItem.objects.filter(user=self.buyer).count(), 0)

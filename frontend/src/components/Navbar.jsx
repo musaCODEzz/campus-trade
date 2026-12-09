@@ -1,9 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { authService } from '../services/api';
+import { useCart } from '../context/useCart';
 
 export default function Navbar({ user, setUser }) {
   const navigate = useNavigate();
+  const { count: cartCount, openDrawer } = useCart();
   const [isOpen, setIsOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef(null);
@@ -82,6 +84,20 @@ export default function Navbar({ user, setUser }) {
           <div className="d-flex flex-column flex-lg-row align-items-lg-center gap-2 gap-lg-3">
             {user ? (
               <>
+                <button
+                  type="button"
+                  className="ct-nav-cart-btn"
+                  onClick={() => {
+                    closeMenus();
+                    openDrawer();
+                  }}
+                  aria-label={`Open shopping cart (${cartCount} items)`}
+                >
+                  <i className="bi bi-bag"></i>
+                  <span>Cart</span>
+                  {cartCount > 0 && <span className="ct-nav-cart-badge">{cartCount}</span>}
+                </button>
+
                 <Link
                   to="/products/add"
                   className="btn-lime justify-content-center"

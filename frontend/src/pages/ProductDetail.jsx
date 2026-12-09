@@ -3,10 +3,13 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { productService, authService } from '../services/api';
 import { getCategoryLabel, getConditionLabel } from '../constants/productOptions';
 import MpesaPromptBox from '../components/MpesaPromptBox';
+import { useCart } from '../context/useCart';
 
 export default function ProductDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { addToCart, isInCart, openDrawer } = useCart();
+  const [addingToCart, setAddingToCart] = useState(false);
 
   const [product, setProduct] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -81,8 +84,24 @@ export default function ProductDetail() {
 
   const currentUser = authService.getCurrentUser();
   const isOwner = Boolean(currentUser && currentUser.username === product.seller);
+  const inCart = isInCart(product.id);
   const images = product.images || [];
   const activeImage = images[activeImgIndex]?.image;
+
+  const handleAddToCart = async () => {
+    if (inCart) {
+      openDrawer();
+      return;
+    }
+    setAddingToCart(true);
+    const res = await addToCart(product.id);
+    setAddingToCart(false);
+    if (res.requiresAuth) {
+      navigate('/login');
+    } else if (res.ok) {
+      openDrawer();
+    }
+  };
 
   const mailtoHref = product.seller_email
     ? `mailto:${product.seller_email}?subject=${encodeURIComponent(`CampusTrade: ${product.title}`)}&body=${encodeURIComponent(`Hi, I am interested in your listing: ${product.title} listed at Ksh ${product.price} on CampusTrade.`)}`
@@ -362,6 +381,27 @@ export default function ProductDetail() {
             >
               {formatDate(product.created_at)}
             </div>
+
+            {!product.is_sold && (
+              <button
+                type="button"
+                disabled={addingToCart}
+                onClick={handleAddToCart}
+                className="btn-outline-custom w-100 justify-content-center d-flex align-items-center gap-2 py-3 mb-3"
+                style={{
+                  borderColor: inCart ? 'var(--accent-lime)' : undefined,
+                  color: inCart ? 'var(--accent-lime)' : undefined,
+                  background: inCart ? 'rgba(22, 163, 74, 0.06)' : undefined,
+                }}
+              >
+                <i className={`bi ${inCart ? 'bi-bag-check-fill' : 'bi-bag-plus'}`}></i>
+                {addingToCart
+                  ? 'Adding...'
+                  : inCart
+                    ? 'In Your Cart — Open Checkout'
+                    : 'Add to Campus Cart'}
+              </button>
+            )}
 
             {isOwner ? (
               <div className="d-flex flex-column gap-2">

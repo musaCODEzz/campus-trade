@@ -1,9 +1,31 @@
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { getCategoryLabel, getConditionLabel } from '../constants/productOptions';
+import { useCart } from '../context/useCart';
 
 export default function ProductCard({ product }) {
+  const navigate = useNavigate();
+  const { addToCart, isInCart, openDrawer } = useCart();
+  const [adding, setAdding] = useState(false);
+
   const coverImage = product.images?.[0]?.image;
   const imageCount = product.images?.length || 0;
+  const inCart = isInCart(product.id);
+
+  const handleCartClick = async () => {
+    if (inCart) {
+      openDrawer();
+      return;
+    }
+    setAdding(true);
+    const result = await addToCart(product.id);
+    setAdding(false);
+    if (result.requiresAuth) {
+      navigate('/login');
+    } else if (result.ok) {
+      openDrawer();
+    }
+  };
 
   return (
     <div className="dark-card p-0 overflow-hidden">
@@ -104,13 +126,28 @@ export default function ProductCard({ product }) {
             </div>
           </div>
 
-          <Link
-            to={`/products/${product.id}`}
-            className="btn-outline-custom"
-            style={{ padding: '8px 16px', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: '700' }}
-          >
-            VIEW ITEM <i className="bi bi-arrow-right ms-1"></i>
-          </Link>
+          <div className="d-flex align-items-center gap-2">
+            {!product.is_sold && (
+              <button
+                type="button"
+                disabled={adding}
+                onClick={handleCartClick}
+                className={inCart ? 'ct-card-cart-btn in-cart' : 'ct-card-cart-btn'}
+                title={inCart ? 'In your cart — click to view' : 'Add to Campus Cart'}
+                aria-label={inCart ? `View ${product.title} in cart` : `Add ${product.title} to cart`}
+              >
+                <i className={`bi ${inCart ? 'bi-bag-check-fill' : 'bi-bag-plus'}`}></i>
+              </button>
+            )}
+
+            <Link
+              to={`/products/${product.id}`}
+              className="btn-outline-custom"
+              style={{ padding: '8px 14px', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: '700' }}
+            >
+              VIEW <i className="bi bi-arrow-right ms-1"></i>
+            </Link>
+          </div>
         </div>
       </div>
     </div>

@@ -157,6 +157,55 @@ export const mpesaService = {
   },
 };
 
+// ─── Cart Service ───
+export const cartService = {
+  // GET /api/cart/
+  getCart: async () => {
+    const res = await api.get('/cart/');
+    return res.data;
+  },
+
+  // POST /api/cart/
+  addItem: async (productId) => {
+    const res = await api.post('/cart/', { product_id: productId });
+    return res.data;
+  },
+
+  // DELETE /api/cart/:productId/
+  removeItem: async (productId) => {
+    const res = await api.delete(`/cart/${productId}/`);
+    return res.data;
+  },
+
+  // DELETE /api/cart/
+  clearCart: async () => {
+    const res = await api.delete('/cart/');
+    return res.data;
+  },
+
+  // POST /api/cart/checkout/
+  checkout: async (phoneNumber, channel = 'CART') => {
+    const res = await api.post('/cart/checkout/', {
+      phone_number: phoneNumber,
+      channel,
+    });
+    return res.data;
+  },
+};
+
+// ─── CampusBot AI Assistant Service ───
+export const chatService = {
+  // POST /api/chat/
+  sendMessage: async (message, pendingProductId = null, history = []) => {
+    const res = await api.post('/chat/', {
+      message,
+      pending_product_id: pendingProductId,
+      history,
+    });
+    return res.data;
+  },
+};
+
 // ─── Admin Service (Staff Only) ───
 export const adminService = {
   // GET /api/admin/dashboard/
