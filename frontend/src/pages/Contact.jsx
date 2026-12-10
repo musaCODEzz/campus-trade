@@ -13,6 +13,7 @@ export default function Contact() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
+    setSuccess(false);
     setLoading(true);
 
     try {
@@ -22,7 +23,7 @@ export default function Contact() {
       setEmail('');
       setMessage('');
     } catch {
-      setError('Unable to send message right now. Please check if the server is running.');
+      setError('Unable to send message right now. Please try again in a moment.');
     } finally {
       setLoading(false);
     }
@@ -40,7 +41,6 @@ export default function Contact() {
           padding: '40px 36px',
         }}
       >
-        {/* Header matching screenshot */}
         <h1
           style={{
             fontSize: '2.4rem',
@@ -56,108 +56,63 @@ export default function Contact() {
           Have an inquiry or need assistance with your campus listing? Reach out directly.
         </p>
 
-        {/* Success Alert */}
         {success && (
           <div
             className="alert alert-success py-3 px-3 mb-4"
-            style={{
-              background: 'rgba(22, 163, 74, 0.08)',
-              border: '1px solid rgba(22, 163, 74, 0.25)',
-              color: 'var(--accent-lime)',
-              fontSize: '0.92rem',
-              borderRadius: '8px',
-            }}
+            style={{ fontSize: '0.92rem', borderRadius: '8px' }}
           >
             <i className="bi bi-check-circle-fill me-2"></i>
             Thank you! Your message has been sent to our campus team.
           </div>
         )}
 
-        {/* Error Alert */}
         {error && (
           <div
+            role="alert"
             className="alert alert-danger py-2 px-3 mb-4"
-            style={{
-              background: 'rgba(220, 38, 38, 0.08)',
-              border: '1px solid rgba(220, 38, 38, 0.3)',
-              color: '#b91c1c',
-              fontSize: '0.88rem',
-              borderRadius: '6px',
-            }}
+            style={{ fontSize: '0.88rem', borderRadius: '6px' }}
           >
             <i className="bi bi-exclamation-triangle-fill me-2"></i>
             {error}
           </div>
         )}
 
-        {/* Form matching screenshot */}
         <form onSubmit={handleSubmit}>
-          {/* Your Full Name */}
           <div className="mb-3">
-            <label
-              style={{
-                color: 'var(--text-secondary)',
-                fontSize: '0.75rem',
-                fontWeight: '700',
-                letterSpacing: '1.5px',
-                textTransform: 'uppercase',
-                display: 'block',
-                marginBottom: '8px',
-              }}
-            >
-              YOUR FULL NAME
-            </label>
+            <label htmlFor="contact-name" className="form-label-dark">Your Full Name</label>
             <input
+              id="contact-name"
+              name="name"
               type="text"
               required
               className="form-control-dark"
               placeholder="Musa Maxwell"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              autoComplete="name"
             />
           </div>
 
-          {/* Campus Email */}
           <div className="mb-3">
-            <label
-              style={{
-                color: 'var(--text-secondary)',
-                fontSize: '0.75rem',
-                fontWeight: '700',
-                letterSpacing: '1.5px',
-                textTransform: 'uppercase',
-                display: 'block',
-                marginBottom: '8px',
-              }}
-            >
-              CAMPUS EMAIL
-            </label>
+            <label htmlFor="contact-email" className="form-label-dark">Campus Email</label>
             <input
+              id="contact-email"
+              name="email"
               type="email"
               required
               className="form-control-dark"
               placeholder="musa@student.ac.ke"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
             />
           </div>
 
-          {/* Your Message */}
           <div className="mb-4">
-            <label
-              style={{
-                color: 'var(--text-secondary)',
-                fontSize: '0.75rem',
-                fontWeight: '700',
-                letterSpacing: '1.5px',
-                textTransform: 'uppercase',
-                display: 'block',
-                marginBottom: '8px',
-              }}
-            >
-              YOUR MESSAGE
-            </label>
+            <label htmlFor="contact-message" className="form-label-dark">Your Message</label>
             <textarea
+              id="contact-message"
+              name="message"
               required
               rows={4}
               className="form-control-dark"
@@ -167,7 +122,6 @@ export default function Contact() {
             />
           </div>
 
-          {/* Submit Button */}
           <button
             type="submit"
             disabled={loading}

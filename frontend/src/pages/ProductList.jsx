@@ -1,22 +1,30 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import ProductCard from '../components/ProductCard';
 import { productService } from '../services/api';
 import { PRODUCT_CATEGORIES } from '../constants/productOptions';
 
 export default function ProductList() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [products, setProducts] = useState([]);
+  const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Filters
-  const [selectedCategory, setSelectedCategory] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchInput, setSearchInput] = useState('');
+  const selectedCategory = searchParams.get('category') || '';
+  const searchQuery = searchParams.get('search') || '';
+  const ordering = searchParams.get('ordering') || '-created_at';
+  const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
 
-  // Pagination
-  const [page, setPage] = useState(1);
+  const [searchInput, setSearchInput] = useState(searchQuery);
+  const [prevSearchQuery, setPrevSearchQuery] = useState(searchQuery);
   const [hasNext, setHasNext] = useState(false);
   const [hasPrev, setHasPrev] = useState(false);
+
+  if (searchQuery !== prevSearchQuery) {
+    setPrevSearchQuery(searchQuery);
+    setSearchInput(searchQuery);
+  }
 
   const categories = [
     { code: '', label: 'All Items', icon: 'bi-grid' },
@@ -24,37 +32,60 @@ export default function ProductList() {
   ];
 
   useEffect(() => {
+    let ignore = false;
     const fetchProducts = async () => {
       setLoading(true);
       setError(null);
       try {
-        const params = { page };
+        const params = { page, ordering };
         if (selectedCategory) params.category = selectedCategory;
         if (searchQuery) params.search = searchQuery;
 
         const data = await productService.getProducts(params);
-        setProducts(data.results || []);
-        setHasNext(!!data.next);
-        setHasPrev(!!data.previous);
+        if (!ignore) {
+          setProducts(data.results || []);
+          setTotalCount(data.count ?? (data.results || []).length);
+          setHasNext(!!data.next);
+          setHasPrev(!!data.previous);
+        }
       } catch {
-        setError('Failed to connect to the Django server. Make sure it is running on port 8000.');
+        if (!ignore) {
+          setError('Unable to load marketplace listings right now. Please try again shortly.');
+        }
       } finally {
-        setLoading(false);
+        if (!ignore) setLoading(false);
       }
     };
 
     fetchProducts();
-  }, [selectedCategory, searchQuery, page]);
+    return () => {
+      ignore = true;
+    };
+  }, [selectedCategory, searchQuery, ordering, page]);
+
+  const updateParams = (updates) => {
+    const next = new URLSearchParams(searchParams);
+    Object.entries(updates).forEach(([key, value]) => {
+      if (!value || (key === 'page' && Number(value) === 1) || (key === 'ordering' && value === '-created_at')) {
+        next.delete(key);
+      } else {
+        next.set(key, String(value));
+      }
+    });
+    setSearchParams(next);
+  };
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    setPage(1);
-    setSearchQuery(searchInput);
+    updateParams({ search: searchInput.trim(), page: 1 });
   };
 
   const handleCategoryClick = (code) => {
-    setPage(1);
-    setSelectedCategory(code);
+    updateParams({ category: code, page: 1 });
+  };
+
+  const handleSortChange = (e) => {
+    updateParams({ ordering: e.target.value, page: 1 });
   };
 
   return (
@@ -70,39 +101,76 @@ export default function ProductList() {
           </p>
         </div>
 
-        {/* Search Bar matching screenshot */}
-        <form onSubmit={handleSearchSubmit} className="d-flex gap-2" style={{ maxWidth: '380px', width: '100%' }}>
-          <input
-            type="text"
-            className="search-input-dark"
-            placeholder="Search laptops, books, kettles..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-          />
-          <button type="submit" className="btn-search">
-            SEARCH
-          </button>
-        </form>
+        <search>
+          <form onSubmit={handleSearchSubmit} className="d-flex gap-2" style={{ maxWidth: '400px', width: '100%' }}>
+            <label htmlFor="marketplace-search" className="visually-hidden">
+              Search listings
+            </label>
+            <input
+              id="marketplace-search"
+              name="search"
+              type="search"
+              className="search-input-dark"
+              placeholder="Search laptops, books, kettles..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+            <button type="submit" className="btn-search">
+              SEARCH
+            </button>
+          </form>
+        </search>
       </div>
 
-      {/* ─── Category Filter Pills matching screenshot ─── */}
-      <div className="d-flex flex-wrap gap-2 mb-5">
-        {categories.map((cat) => (
-          <button
-            key={cat.code}
-            type="button"
-            onClick={() => handleCategoryClick(cat.code)}
-            className={`category-pill ${selectedCategory === cat.code ? 'active' : ''}`}
-          >
-            <i className={`bi ${cat.icon}`}></i>
-            {cat.label}
-          </button>
-        ))}
+      {/* ─── Category Filter Pills + Sort Row ─── */}
+      <div className="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-5">
+        <div className="d-flex flex-wrap gap-2">
+          {categories.map((cat) => (
+            <button
+              key={cat.code}
+              type="button"
+              onClick={() => handleCategoryClick(cat.code)}
+              className={`category-pill ${selectedCategory === cat.code ? 'active' : ''}`}
+            >
+              <i className={`bi ${cat.icon}`}></i>
+              {cat.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="d-flex align-items-center gap-3 flex-shrink-0">
+          {!loading && (
+            <span className="small text-nowrap" style={{ color: 'var(--text-secondary)' }}>
+              {totalCount} {totalCount === 1 ? 'listing' : 'listings'}
+            </span>
+          )}
+          <div className="d-flex align-items-center gap-2">
+            <label htmlFor="marketplace-sort" className="small fw-semibold text-nowrap" style={{ color: 'var(--text-secondary)' }}>
+              Sort:
+            </label>
+            <select
+              id="marketplace-sort"
+              className="form-select form-select-sm"
+              style={{
+                width: 'auto',
+                backgroundColor: 'var(--card-bg)',
+                color: 'var(--text-primary)',
+                borderColor: 'var(--border-color)',
+              }}
+              value={ordering}
+              onChange={handleSortChange}
+            >
+              <option value="-created_at">Newest First</option>
+              <option value="price">Price: Low to High</option>
+              <option value="-price">Price: High to Low</option>
+            </select>
+          </div>
+        </div>
       </div>
 
       {/* ─── Error Alert ─── */}
       {error && (
-        <div className="alert alert-danger bg-danger bg-opacity-10 border-danger text-danger my-4">
+        <div role="alert" className="alert alert-danger my-4">
           <i className="bi bi-exclamation-triangle-fill me-2"></i>
           {error}
         </div>
@@ -112,7 +180,7 @@ export default function ProductList() {
       {loading ? (
         <div className="text-center py-5 my-5">
           <div className="spinner-border" style={{ color: 'var(--accent-lime)' }} role="status"></div>
-          <p className="text-secondary small mt-3">Connecting to CampusTrade API...</p>
+          <p className="text-secondary small mt-3">Loading CampusTrade listings...</p>
         </div>
       ) : products.length > 0 ? (
         <>
@@ -124,10 +192,10 @@ export default function ProductList() {
             ))}
           </div>
 
-          {/* Pagination Controls */}
           <div className="d-flex justify-content-center align-items-center gap-3 pt-3">
             <button
-              onClick={() => setPage((p) => p - 1)}
+              type="button"
+              onClick={() => updateParams({ page: page - 1 })}
               disabled={!hasPrev}
               className="btn-outline-custom"
               style={{ opacity: hasPrev ? 1 : 0.4 }}
@@ -135,10 +203,13 @@ export default function ProductList() {
               <i className="bi bi-arrow-left me-1"></i> PREVIOUS
             </button>
 
-            <span className="text-secondary small">Page {page}</span>
+            <span className="small" style={{ color: 'var(--text-secondary)' }}>
+              Page {page} &bull; Showing {products.length} of {totalCount}
+            </span>
 
             <button
-              onClick={() => setPage((p) => p + 1)}
+              type="button"
+              onClick={() => updateParams({ page: page + 1 })}
               disabled={!hasNext}
               className="btn-outline-custom"
               style={{ opacity: hasNext ? 1 : 0.4 }}
@@ -159,11 +230,10 @@ export default function ProductList() {
               : 'There are no listings in this category yet.'}
           </p>
           <button
+            type="button"
             onClick={() => {
-              setSelectedCategory('');
-              setSearchQuery('');
               setSearchInput('');
-              setPage(1);
+              setSearchParams({});
             }}
             className="btn-lime"
           >

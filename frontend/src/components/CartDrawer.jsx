@@ -185,7 +185,7 @@ export default function CartDrawer({ user }) {
                             <a
                               href={mailtoHref}
                               className="small fw-semibold text-nowrap"
-                              style={{ color: '#0f172a', fontSize: '0.78rem' }}
+                              style={{ color: 'var(--text-primary)', fontSize: '0.78rem' }}
                             >
                               <i className="bi bi-envelope me-1"></i>Email Seller
                             </a>
@@ -222,7 +222,11 @@ export default function CartDrawer({ user }) {
 
             <div
               className="p-3 rounded-3 mb-3 small"
-              style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#166534' }}
+              style={{
+                background: 'var(--soft-green-bg)',
+                border: '1px solid var(--soft-green-border)',
+                color: 'var(--soft-green-text)',
+              }}
             >
               <i className="bi bi-shield-check me-2"></i>
               <strong>Direct Campus Meetup:</strong> Email each seller, inspect the item in person on campus,

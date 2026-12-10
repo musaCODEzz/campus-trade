@@ -30,12 +30,6 @@ const CHANNEL_BADGE = {
   DIRECT: { label: 'Direct', bg: '#f1f5f9', color: '#334155', icon: 'bi-person-check' },
 };
 
-const PAYOUT_BADGE = {
-  NOT_REQUIRED: { label: 'Platform Fee', bg: '#ecfdf5', color: '#047857' },
-  PENDING: { label: 'Pending Payout', bg: '#fef3c7', color: '#92400e' },
-  SETTLED: { label: 'Settled', bg: '#dcfce7', color: '#166534' },
-};
-
 const DONUT_COLORS = {
   PAID: '#16a34a',
   PENDING: '#f59e0b',
@@ -183,26 +177,9 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleTogglePayout = async (txnId) => {
-    setBusyKey(`payout-${txnId}`);
-    try {
-      const updated = await adminService.settleTransaction(txnId);
-      setData((prev) => ({
-        ...prev,
-        transactions: prev.transactions.map((t) =>
-          t.id === txnId ? { ...t, payout_status: updated.payout_status } : t
-        ),
-      }));
-    } catch (err) {
-      setError(err.response?.data?.error || 'Could not update payout status.');
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
   const handleExportCsv = () => {
     const txns = data?.transactions || [];
-    const headers = ['ID', 'Item/Order', 'Channel', 'Seller', 'Buyer Phone', 'Amount (Ksh)', 'Status', 'Payout Status', 'Receipt', 'Date'];
+    const headers = ['ID', 'Item/Order', 'Channel', 'Seller', 'Buyer Phone', 'Amount (Ksh)', 'Status', 'Receipt', 'Date'];
     const escapeCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
     const rows = txns.map((t) =>
       [
@@ -213,7 +190,6 @@ export default function AdminDashboard() {
         t.buyer_phone,
         t.amount,
         t.status,
-        t.payout_status || 'PENDING',
         t.mpesa_receipt_number || '',
         t.created_at,
       ]
@@ -260,6 +236,9 @@ export default function AdminDashboard() {
 
   const filteredTransactions = useMemo(() => {
     if (paymentStatusFilter === 'ALL') return transactions;
+    if (paymentStatusFilter === 'PASS') {
+      return transactions.filter((t) => t.channel === 'PASS');
+    }
     return transactions.filter((t) => t.status === paymentStatusFilter);
   }, [transactions, paymentStatusFilter]);
 
@@ -392,7 +371,7 @@ export default function AdminDashboard() {
           </div>
 
           <div className="d-flex flex-wrap align-items-center gap-2">
-            <button type="button" onClick={handleExportCsv} className="btn btn-sm btn-outline-dark fw-semibold">
+            <button type="button" onClick={handleExportCsv} className="btn btn-sm btn-outline-secondary fw-semibold">
               <i className="bi bi-filetype-csv me-1"></i> Export CSV
             </button>
             <button type="button" onClick={loadDashboard} className="btn btn-sm btn-success fw-semibold">
@@ -434,7 +413,7 @@ export default function AdminDashboard() {
                     <i className="bi bi-exclamation-circle me-1"></i>
                     NEEDS REVIEW
                   </span>
-                  <span className="fw-bold small" style={{ color: '#7c2d12' }}>
+                  <span className="fw-bold small" style={{ color: 'var(--soft-warn-text)' }}>
                     {flaggedListings.length} listing{flaggedListings.length > 1 ? 's' : ''} with an unusually high price
                   </span>
                 </div>
@@ -442,15 +421,15 @@ export default function AdminDashboard() {
                   {flaggedListings.map((flag) => (
                     <div key={flag.id} className="ops-flag-row">
                       <div>
-                        <span className="fw-bold text-dark">{flag.title}</span>
+                        <span className="fw-bold" style={{ color: 'var(--text-primary)' }}>{flag.title}</span>
                         <span className="mx-2 text-secondary">&bull;</span>
                         <span className="fw-bold text-danger">{formatKsh(flag.price)}</span>
                         <span className="mx-2 text-secondary">&bull;</span>
                         <span className="small text-secondary">by @{flag.seller}</span>
-                        <div className="small" style={{ color: '#9a3412' }}>{flag.reason}</div>
+                        <div className="small" style={{ color: 'var(--text-secondary)' }}>{flag.reason}</div>
                       </div>
                       <div className="d-flex gap-2">
-                        <Link to={`/products/${flag.id}`} className="btn btn-sm btn-outline-dark">
+                        <Link to={`/products/${flag.id}`} className="btn btn-sm btn-outline-secondary">
                           Inspect
                         </Link>
                         {confirmProductId === flag.id ? (
@@ -597,7 +576,14 @@ export default function AdminDashboard() {
                           </Pie>
                           <Tooltip
                             formatter={(val, name) => [`${val} prompt(s)`, name]}
-                            contentStyle={{ borderRadius: '8px', fontSize: '0.82rem' }}
+                            contentStyle={{
+                              backgroundColor: 'var(--card-bg)',
+                              border: '1px solid var(--border-color)',
+                              borderRadius: '8px',
+                              color: 'var(--text-primary)',
+                              fontSize: '0.82rem',
+                            }}
+                            itemStyle={{ color: 'var(--text-primary)' }}
                           />
                         </PieChart>
                       </ResponsiveContainer>
@@ -632,7 +618,7 @@ export default function AdminDashboard() {
                           <span className="fw-semibold">{row.name}</span>
                         </span>
                         <span className="text-secondary">
-                          <strong className="text-dark">{row.count}</strong> &middot; {formatKsh(row.amount)}
+                          <strong style={{ color: 'var(--text-primary)' }}>{row.count}</strong> &middot; {formatKsh(row.amount)}
                         </span>
                       </div>
                     ))}
@@ -662,15 +648,18 @@ export default function AdminDashboard() {
                   <div style={{ width: '100%', height: 255 }}>
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={categoryBreakdown} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                        <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#475569' }} />
-                        <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#475569' }} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" vertical={false} />
+                        <XAxis dataKey="label" tick={{ fontSize: 12, fill: 'var(--text-secondary)' }} />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: 'var(--text-secondary)' }} />
                         <Tooltip
                           contentStyle={{
+                            backgroundColor: 'var(--card-bg)',
                             borderRadius: '10px',
-                            border: '1px solid #e2e8f0',
+                            border: '1px solid var(--border-color)',
+                            color: 'var(--text-primary)',
                             fontSize: '0.82rem',
                           }}
+                          itemStyle={{ color: 'var(--text-primary)' }}
                           formatter={(value, name, props) => {
                             if (name === 'Active') {
                               return [`${value} (${formatKsh(props.payload.value)})`, 'Active'];
@@ -679,7 +668,7 @@ export default function AdminDashboard() {
                           }}
                         />
                         <Bar dataKey="active" name="Active" fill="#16a34a" radius={[6, 6, 0, 0]} maxBarSize={36} />
-                        <Bar dataKey="sold" name="Sold" fill="#0f172a" radius={[6, 6, 0, 0]} maxBarSize={36} />
+                        <Bar dataKey="sold" name="Sold" fill="var(--text-secondary)" radius={[6, 6, 0, 0]} maxBarSize={36} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -810,7 +799,7 @@ export default function AdminDashboard() {
                               ) : (
                                 <div
                                   className="d-flex align-items-center justify-content-center"
-                                  style={{ width: '42px', height: '42px', borderRadius: '8px', background: '#f1f5f9', color: '#94a3b8' }}
+                                  style={{ width: '42px', height: '42px', borderRadius: '8px', background: 'var(--surface-muted)', color: 'var(--text-secondary)' }}
                                 >
                                   <i className="bi bi-image"></i>
                                 </div>
@@ -836,8 +825,8 @@ export default function AdminDashboard() {
                             <span
                               className="badge"
                               style={{
-                                backgroundColor: item.is_sold ? '#e2e8f0' : '#dcfce7',
-                                color: item.is_sold ? '#334155' : '#166534',
+                                backgroundColor: item.is_sold ? 'var(--surface-muted)' : 'var(--soft-green-bg)',
+                                color: item.is_sold ? 'var(--text-secondary)' : 'var(--soft-green-text)',
                               }}
                             >
                               {item.is_sold ? 'Sold' : 'Active'}
@@ -897,7 +886,7 @@ export default function AdminDashboard() {
           <section className="ops-panel">
             <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
               <div className="d-flex flex-wrap gap-2">
-                {['ALL', 'PAID', 'PENDING', 'FAILED'].map((st) => (
+                {['ALL', 'PASS', 'PAID', 'PENDING', 'FAILED'].map((st) => (
                   <button
                     key={st}
                     type="button"
@@ -905,7 +894,7 @@ export default function AdminDashboard() {
                     style={{ padding: '5px 14px', fontSize: '0.8rem' }}
                     onClick={() => setPaymentStatusFilter(st)}
                   >
-                    {st}
+                    {st === 'PASS' ? 'Semester Pass' : st}
                   </button>
                 ))}
               </div>
@@ -927,7 +916,6 @@ export default function AdminDashboard() {
                       <th scope="col">Phone</th>
                       <th scope="col">Amount</th>
                       <th scope="col">Status</th>
-                      <th scope="col">Payout</th>
                       <th scope="col">Receipt</th>
                       <th scope="col">Date</th>
                     </tr>
@@ -936,8 +924,6 @@ export default function AdminDashboard() {
                     {filteredTransactions.map((t) => {
                       const badge = STATUS_BADGE[t.status] || STATUS_BADGE.PENDING;
                       const ch = CHANNEL_BADGE[t.channel] || CHANNEL_BADGE.DIRECT;
-                      const payout = PAYOUT_BADGE[t.payout_status] || PAYOUT_BADGE.PENDING;
-                      const isPass = t.channel === 'PASS';
                       return (
                         <tr key={t.id}>
                           <td className="fw-semibold">{t.product_title}</td>
@@ -957,33 +943,6 @@ export default function AdminDashboard() {
                             <span className="badge" style={{ backgroundColor: badge.bg, color: badge.color }}>
                               {t.status}
                             </span>
-                          </td>
-                          <td>
-                            {isPass ? (
-                              <span
-                                className="badge"
-                                style={{ backgroundColor: PAYOUT_BADGE.NOT_REQUIRED.bg, color: PAYOUT_BADGE.NOT_REQUIRED.color }}
-                              >
-                                Platform Fee
-                              </span>
-                            ) : t.status === 'PAID' ? (
-                              <div className="d-flex align-items-center gap-1">
-                                <span className="badge" style={{ backgroundColor: payout.bg, color: payout.color }}>
-                                  {payout.label}
-                                </span>
-                                <button
-                                  type="button"
-                                  disabled={busyKey === `payout-${t.id}`}
-                                  onClick={() => handleTogglePayout(t.id)}
-                                  className="btn btn-outline-secondary btn-sm py-0 px-2"
-                                  style={{ fontSize: '0.72rem' }}
-                                >
-                                  {t.payout_status === 'SETTLED' ? 'Undo' : 'Settle'}
-                                </button>
-                              </div>
-                            ) : (
-                              <span className="text-secondary small">—</span>
-                            )}
                           </td>
                           <td className="small font-monospace fw-semibold">{t.mpesa_receipt_number || '—'}</td>
                           <td className="small text-secondary text-nowrap">{formatDate(t.created_at)}</td>
@@ -1030,8 +989,8 @@ export default function AdminDashboard() {
                         <span
                           className="badge"
                           style={{
-                            backgroundColor: u.is_staff ? '#dcfce7' : '#f1f5f9',
-                            color: u.is_staff ? '#166534' : '#334155',
+                            backgroundColor: u.is_staff ? 'var(--soft-green-bg)' : 'var(--surface-muted)',
+                            color: u.is_staff ? 'var(--soft-green-text)' : 'var(--text-secondary)',
                           }}
                         >
                           {u.is_staff ? 'Staff Admin' : 'Student'}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { mpesaService } from '../services/api';
 
@@ -8,11 +8,6 @@ export default function SemesterPassCard({ quota, onPassActivated }) {
   const [message, setMessage] = useState('');
   const [receipt, setReceipt] = useState('');
   const [checkoutId, setCheckoutId] = useState(null);
-  const onPassActivatedRef = useRef(onPassActivated);
-
-  useEffect(() => {
-    onPassActivatedRef.current = onPassActivated;
-  }, [onPassActivated]);
 
   useEffect(() => {
     if (phase !== 'waiting' || !checkoutId) return;
@@ -25,11 +20,8 @@ export default function SemesterPassCard({ quota, onPassActivated }) {
         if (res.status === 'PAID') {
           setPhase('paid');
           setReceipt(res.mpesa_receipt_number || 'CONFIRMED');
-          setMessage('Semester Pass activated! Unlimited active listings unlocked for 4 months.');
+          setMessage('Semester Pass activated! Unlimited listings unlocked for 4 months.');
           clearInterval(interval);
-          if (onPassActivatedRef.current) {
-            onPassActivatedRef.current(res);
-          }
         } else if (res.status === 'FAILED') {
           setPhase('failed');
           setMessage(res.result_desc || 'M-Pesa payment was cancelled or failed.');
@@ -98,20 +90,26 @@ export default function SemesterPassCard({ quota, onPassActivated }) {
         {/* Offer Summary Box */}
         <div
           className="p-3 rounded-3 mb-4"
-          style={{ background: '#f0fdf4', border: '1px solid #bbf7d0' }}
+          style={{
+            background: 'var(--soft-green-bg)',
+            border: '1px solid var(--soft-green-border)',
+          }}
         >
-          <div className="d-flex justify-content-between align-items-center pb-2 mb-2" style={{ borderBottom: '1px solid #dcfce7' }}>
+          <div
+            className="d-flex justify-content-between align-items-center pb-2 mb-2"
+            style={{ borderBottom: '1px solid var(--soft-green-border)' }}
+          >
             <div>
-              <div className="fw-bold" style={{ color: '#14532d' }}>CampusTrade Semester Pass</div>
-              <div className="small" style={{ color: '#166534' }}>Valid for 120 days (4 months)</div>
+              <div className="fw-bold" style={{ color: 'var(--text-primary)' }}>CampusTrade Semester Pass</div>
+              <div className="small" style={{ color: 'var(--soft-green-text)' }}>Valid for 120 days (4 months)</div>
             </div>
             <div className="text-end">
-              <div className="h4 fw-bolder mb-0" style={{ color: '#15803d' }}>Ksh 150</div>
-              <div className="small" style={{ color: '#166534', fontSize: '0.74rem' }}>per semester</div>
+              <div className="h4 fw-bolder mb-0" style={{ color: 'var(--accent-lime)' }}>Ksh 150</div>
+              <div className="small" style={{ color: 'var(--soft-green-text)', fontSize: '0.74rem' }}>per semester</div>
             </div>
           </div>
 
-          <ul className="list-unstyled mb-0 small d-flex flex-column gap-1" style={{ color: '#166534' }}>
+          <ul className="list-unstyled mb-0 small d-flex flex-column gap-1" style={{ color: 'var(--soft-green-text)' }}>
             <li>
               <i className="bi bi-check2-circle me-2"></i>
               Post unlimited textbooks, electronics, and hostel items for 4 months
@@ -130,15 +128,34 @@ export default function SemesterPassCard({ quota, onPassActivated }) {
         {phase === 'paid' ? (
           <div
             className="p-4 rounded-3 text-center"
-            style={{ background: '#dcfce7', border: '1px solid #86efac' }}
+            style={{
+              background: 'var(--soft-green-bg)',
+              border: '1px solid var(--soft-green-border)',
+            }}
           >
-            <i className="bi bi-check-circle-fill display-5" style={{ color: '#15803d' }}></i>
-            <h2 className="h5 fw-bold mt-2 mb-1" style={{ color: '#14532d' }}>
+            <i className="bi bi-check-circle-fill display-5" style={{ color: 'var(--accent-lime)' }}></i>
+            <h2 className="h5 fw-bold mt-2 mb-1" style={{ color: 'var(--text-primary)' }}>
               Semester Pass Unlocked!
             </h2>
-            <p className="small mb-2" style={{ color: '#166534' }}>{message}</p>
-            <div className="small font-monospace fw-bold mb-0" style={{ color: '#14532d' }}>
+            <p className="small mb-3" style={{ color: 'var(--soft-green-text)' }}>{message}</p>
+            <div
+              className="d-inline-block px-3 py-2 rounded font-monospace fw-bold mb-3"
+              style={{
+                background: 'var(--card-bg)',
+                border: '1px dashed var(--accent-lime)',
+                color: 'var(--text-primary)',
+              }}
+            >
               M-Pesa Receipt: {receipt}
+            </div>
+            <div>
+              <button
+                type="button"
+                className="btn-lime w-100 justify-content-center py-3"
+                onClick={() => onPassActivated?.()}
+              >
+                Continue to Post Item <i className="bi bi-arrow-right ms-1"></i>
+              </button>
             </div>
           </div>
         ) : (
@@ -146,7 +163,11 @@ export default function SemesterPassCard({ quota, onPassActivated }) {
             {phase === 'waiting' && (
               <div
                 className="p-3 rounded-3 mb-3 d-flex align-items-center gap-3"
-                style={{ background: '#fefce8', border: '1px solid #fde047', color: '#854d0e' }}
+                style={{
+                  background: 'var(--soft-warn-bg)',
+                  border: '1px solid var(--soft-warn-border)',
+                  color: 'var(--soft-warn-text)',
+                }}
               >
                 <div className="spinner-border spinner-border-sm flex-shrink-0" role="status"></div>
                 <div className="small">
@@ -169,6 +190,7 @@ export default function SemesterPassCard({ quota, onPassActivated }) {
               </label>
               <input
                 id="semester-pass-phone"
+                name="phone"
                 type="tel"
                 inputMode="tel"
                 required

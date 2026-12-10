@@ -1,17 +1,16 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import PasswordInput from '../components/PasswordInput';
 import { authService } from '../services/api';
 
 export default function Register({ setUser }) {
   const navigate = useNavigate();
 
-  // Controlled component states
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  // UI status states
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -19,7 +18,6 @@ export default function Register({ setUser }) {
     e.preventDefault();
     setError(null);
 
-    // 1. Client-side Validation: check password match
     if (password !== confirmPassword) {
       setError('Passwords do not match. Please re-enter.');
       return;
@@ -33,19 +31,13 @@ export default function Register({ setUser }) {
     setLoading(true);
 
     try {
-      // 2. Call Register API in Django
-      await authService.register(username, email, password);
-
-      // 3. Auto-login immediately after successful registration
-      const userData = await authService.login(username, password);
+      await authService.register(username.trim(), email.trim(), password);
+      const userData = await authService.login(username.trim(), password);
       setUser(userData);
-
-      // 4. Redirect to Marketplace
       navigate('/products');
     } catch (err) {
-      // 5. Handle Django DRF 400 validation errors
-      if (err.response && err.response.data) {
-        const data = err.response.data;
+      const data = err.response?.data;
+      if (data && typeof data === 'object' && !Array.isArray(data)) {
         if (data.username) {
           setError(`Username: ${data.username[0]}`);
         } else if (data.email) {
@@ -56,7 +48,7 @@ export default function Register({ setUser }) {
           setError('Registration failed. Please check your details.');
         }
       } else {
-        setError('Cannot connect to authentication server. Is Django running?');
+        setError('Unable to reach the server right now. Please try again shortly.');
       }
     } finally {
       setLoading(false);
@@ -66,39 +58,32 @@ export default function Register({ setUser }) {
   return (
     <div className="container py-5">
       <div className="auth-container">
-        {/* Header */}
         <div className="text-center mb-4">
           <h1 style={{ fontSize: '1.8rem', fontWeight: '800', color: 'var(--text-primary)', letterSpacing: '-0.5px' }}>
             Create Account<span style={{ color: 'var(--accent-lime)' }}>.</span>
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '6px' }}>
-            Join your fellow students trading safely on campus.
+            Join fellow students trading safely on campus — first 2 listings free.
           </p>
         </div>
 
-        {/* Error Alert */}
         {error && (
           <div
+            role="alert"
             className="alert alert-danger py-2 px-3 mb-4"
-            style={{
-              background: 'rgba(220, 38, 38, 0.08)',
-              border: '1px solid rgba(220, 38, 38, 0.3)',
-              color: '#b91c1c',
-              fontSize: '0.88rem',
-              borderRadius: '6px',
-            }}
+            style={{ fontSize: '0.88rem', borderRadius: '6px' }}
           >
             <i className="bi bi-exclamation-triangle-fill me-2"></i>
             {error}
           </div>
         )}
 
-        {/* Form */}
         <form onSubmit={handleSubmit}>
-          {/* Username */}
           <div className="mb-3">
-            <label className="form-label-dark">Student Username</label>
+            <label htmlFor="reg-username" className="form-label-dark">Student Username</label>
             <input
+              id="reg-username"
+              name="username"
               type="text"
               required
               className="form-control-dark"
@@ -106,13 +91,17 @@ export default function Register({ setUser }) {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               autoComplete="username"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
             />
           </div>
 
-          {/* Email */}
           <div className="mb-3">
-            <label className="form-label-dark">Campus / Personal Email</label>
+            <label htmlFor="reg-email" className="form-label-dark">Campus / Personal Email</label>
             <input
+              id="reg-email"
+              name="email"
               type="email"
               required
               className="form-control-dark"
@@ -120,38 +109,38 @@ export default function Register({ setUser }) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="email"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
             />
           </div>
 
-          {/* Password */}
           <div className="mb-3">
-            <label className="form-label-dark">Password</label>
-            <input
-              type="password"
-              required
-              className="form-control-dark"
-              placeholder="Min. 6 characters"
+            <label htmlFor="reg-password" className="form-label-dark">Password</label>
+            <PasswordInput
+              id="reg-password"
+              name="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              placeholder="Min. 6 characters"
               autoComplete="new-password"
+              minLength={6}
             />
           </div>
 
-          {/* Confirm Password */}
           <div className="mb-4">
-            <label className="form-label-dark">Confirm Password</label>
-            <input
-              type="password"
-              required
-              className="form-control-dark"
-              placeholder="Re-type your password"
+            <label htmlFor="reg-confirm-password" className="form-label-dark">Confirm Password</label>
+            <PasswordInput
+              id="reg-confirm-password"
+              name="confirmPassword"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Re-type your password"
               autoComplete="new-password"
+              minLength={6}
             />
           </div>
 
-          {/* Submit Button */}
           <button
             type="submit"
             disabled={loading}
@@ -165,7 +154,6 @@ export default function Register({ setUser }) {
           </button>
         </form>
 
-        {/* Footer Link to Login */}
         <div className="text-center mt-4 pt-3" style={{ borderTop: '1px solid var(--border-color)' }}>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginBottom: 0 }}>
             Already have an account?{' '}

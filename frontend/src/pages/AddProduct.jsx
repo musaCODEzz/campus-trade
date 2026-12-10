@@ -4,7 +4,7 @@ import ProductForm from '../components/ProductForm';
 import SemesterPassCard from '../components/SemesterPassCard';
 import { productService, authService } from '../services/api';
 
-export default function AddProduct() {
+export default function AddProduct({ setUser: setAppUser }) {
   const navigate = useNavigate();
   const [user, setUser] = useState(() => authService.getCurrentUser());
   const [checkingQuota, setCheckingQuota] = useState(true);
@@ -22,6 +22,7 @@ export default function AddProduct() {
       .then((fresh) => {
         if (!ignore && fresh) {
           setUser(fresh);
+          setAppUser?.(fresh);
         }
       })
       .catch(() => {
@@ -36,14 +37,17 @@ export default function AddProduct() {
     return () => {
       ignore = true;
     };
-  }, [navigate]);
+  }, [navigate, setAppUser]);
 
   const handlePassActivated = async () => {
     try {
       const fresh = await authService.refreshUser();
-      if (fresh) setUser(fresh);
+      if (fresh) {
+        setUser(fresh);
+        setAppUser?.(fresh);
+      }
     } catch {
-      // Fallback optimistic unlock
+      // Fallback unlock
     }
     setForcePassPrompt(false);
   };
@@ -51,6 +55,12 @@ export default function AddProduct() {
   const handleCreate = async (formData) => {
     try {
       const newProduct = await productService.createProduct(formData);
+      authService
+        .refreshUser()
+        .then((fresh) => {
+          if (fresh) setAppUser?.(fresh);
+        })
+        .catch(() => {});
       navigate(`/products/${newProduct.id}`);
     } catch (err) {
       if (err.response?.status === 402 || err.response?.data?.code === 'QUOTA_EXCEEDED') {
@@ -92,9 +102,9 @@ export default function AddProduct() {
     <div
       className="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 rounded-3 mb-4 small"
       style={{
-        background: quota.has_semester_pass || quota.is_exempt ? '#f0fdf4' : '#f8fafc',
-        border: `1px solid ${quota.has_semester_pass || quota.is_exempt ? '#bbf7d0' : 'var(--border-color)'}`,
-        color: quota.has_semester_pass || quota.is_exempt ? '#166534' : 'var(--text-secondary)',
+        background: quota.has_semester_pass || quota.is_exempt ? 'var(--soft-green-bg)' : 'var(--surface-muted)',
+        border: `1px solid ${quota.has_semester_pass || quota.is_exempt ? 'var(--soft-green-border)' : 'var(--border-color)'}`,
+        color: quota.has_semester_pass || quota.is_exempt ? 'var(--soft-green-text)' : 'var(--text-secondary)',
       }}
     >
       {quota.is_exempt ? (
@@ -113,7 +123,7 @@ export default function AddProduct() {
             <i className="bi bi-tag me-2" style={{ color: '#16a34a' }}></i>
             <strong>Free Plan:</strong> {quota.listings_used ?? quota.active_listings} of {quota.free_limit} free listings used
           </span>
-          <span className="fw-semibold" style={{ color: '#0f172a' }}>
+          <span className="fw-semibold" style={{ color: 'var(--text-primary)' }}>
             3rd+ item: Ksh 150 / semester
           </span>
         </>

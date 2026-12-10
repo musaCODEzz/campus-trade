@@ -177,3 +177,32 @@ class CampusBotAPITests(APITestCase):
         self.assertEqual(txn.channel, 'PASS')
         self.assertEqual(txn.payout_status, 'NOT_REQUIRED')
         self.assertEqual(txn.buyer, self.user)
+
+    def test_chatbot_budget_and_edition_queries_do_not_trigger_semester_pass(self):
+        Product.objects.create(
+            title='CLRS Algorithms 3rd Edition',
+            description='Classic algorithms textbook',
+            price='1400.00',
+            category='textbooks',
+            condition='good',
+            seller=self.user,
+        )
+
+        budget_res = self.client.post('/api/chat/', {'message': 'items under 1500'}, format='json')
+        self.assertEqual(budget_res.status_code, 200)
+        self.assertEqual(budget_res.data['intent'], 'search_products')
+        self.assertEqual([p['title'] for p in budget_res.data['products']], ['CLRS Algorithms 3rd Edition'])
+
+        edition_res = self.client.post('/api/chat/', {'message': 'CLRS 3rd edition'}, format='json')
+        self.assertEqual(edition_res.status_code, 200)
+        self.assertEqual(edition_res.data['intent'], 'search_products')
+        self.assertEqual([p['title'] for p in edition_res.data['products']], ['CLRS Algorithms 3rd Edition'])
+
+    def test_chatbot_staff_user_receives_exempt_pass_message(self):
+        staff = User.objects.create_user(username='bot_staff', password='password123', is_staff=True)
+        self.client.force_authenticate(user=staff)
+        res = self.client.post('/api/chat/', {'message': 'unlock semester pass'}, format='json')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data['intent'], 'semester_pass_status')
+        self.assertIn('Staff Admin', res.data['reply'])
+        self.assertIsNone(res.data['payment'])

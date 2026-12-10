@@ -6,15 +6,18 @@ from rest_framework_simplejwt.views import (
 from . import api_views
 
 urlpatterns = [
-    # 1. Register a new user
     path('register/', api_views.RegisterAPIView.as_view(), name='api_register'),
-
-    # 2. Login (Send username + password → Receive access + refresh tokens)
     path('login/', TokenObtainPairView.as_view(), name='api_login'),
-
-    # 3. Refresh expired access token using refresh token
     path('token/refresh/', TokenRefreshView.as_view(), name='api_token_refresh'),
-
-    # 4. Check who is logged in currently
     path('user/', api_views.CurrentUserAPIView.as_view(), name='api_current_user'),
+    path(
+        'password-reset/request/',
+        api_views.PasswordResetRequestAPIView.as_view(),
+        name='api_password_reset_request',
+    ),
+    path(
+        'password-reset/confirm/',
+        api_views.PasswordResetConfirmAPIView.as_view(),
+        name='api_password_reset_confirm',
+    ),
 ]

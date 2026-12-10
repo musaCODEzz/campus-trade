@@ -282,17 +282,27 @@ class CampusBotAPIView(APIView):
         phone = extract_phone(message)
         is_authenticated = bool(request.user and request.user.is_authenticated)
 
-        pass_keywords = (
-            'semester pass', 'pass', 'upgrade', 'limit', 'quota', 'unlimited',
-            '3rd', 'third', '150', 'plan', 'fee', 'unlock', 'subscription',
+        pass_word_pattern = re.compile(
+            r'\b(?:semester\s+pass|pass|upgrade|limit|quota|unlimited|plan|subscription|unlock)\b',
+            re.IGNORECASE,
         )
-        asks_about_pass = any(kw in lower for kw in pass_keywords)
-        asks_to_pay_item = any(
-            kw in lower for kw in ('pay', 'buy', 'checkout', 'mpesa', 'm-pesa', 'stk', 'purchase')
+        platform_fee_pattern = re.compile(
+            r'(?:\b(?:platform\s+fee|3rd\s+item|third\s+item|pay\s+(?:ksh\s*)?150)\b)',
+            re.IGNORECASE,
+        )
+        asks_about_pass = bool(
+            pass_word_pattern.search(lower)
+            or platform_fee_pattern.search(lower)
+            or (phone is not None and pending_product_id == 'semester_pass')
+            or (phone is not None and 'semester' in lower)
+        )
+        asks_to_pay_item = bool(
+            re.search(r'\b(?:pay|buy|checkout|mpesa|m-pesa|stk|purchase)\b', lower)
         )
 
         # ── 1. SEMESTER PASS UPGRADE / IN-CHAT M-PESA STK PUSH (KSH 150) ──
-        if asks_about_pass or (phone is not None and (pending_product_id == 'semester_pass' or not asks_to_pay_item)) or (asks_to_pay_item and pending_product_id == 'semester_pass'):
+
+        if asks_about_pass or (phone is not None and pending_product_id == 'semester_pass') or (asks_to_pay_item and pending_product_id == 'semester_pass'):
             if not is_authenticated:
                 return Response({
                     'reply': 'Log in to your student account first so I can check your listing quota and activate your **Ksh 150 Semester Pass** via M-Pesa.',
@@ -306,6 +316,18 @@ class CampusBotAPIView(APIView):
                 })
 
             quota = get_seller_quota_status(request.user)
+            if quota['is_exempt']:
+                return Response({
+                    'reply': 'You are logged in with a **Staff Admin** account — unlimited marketplace listings are already enabled!',
+                    'intent': 'semester_pass_status',
+                    'products': [],
+                    'cart_updated': False,
+                    'payment': None,
+                    'pending_product_id': None,
+                    'suggestions': ['Show all items', 'Show my cart'],
+                    'engine': 'smart-local',
+                })
+
             if quota['has_semester_pass']:
                 expiry = quota['pass_expires_at'].strftime('%b %d, %Y')
                 return Response({

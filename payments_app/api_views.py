@@ -1,4 +1,5 @@
 from decimal import Decimal, InvalidOperation
+from django.db import transaction as db_transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import permissions, status
 from rest_framework.response import Response
@@ -176,58 +177,61 @@ class MpesaCallbackAPIView(APIView):
         if not checkout_request_id:
             return Response({'ResultCode': 0, 'ResultDesc': 'Ignored empty callback'})
 
-        transaction = MpesaTransaction.objects.filter(
-            checkout_request_id=checkout_request_id
-        ).first()
+        with db_transaction.atomic():
+            transaction = (
+                MpesaTransaction.objects.select_for_update()
+                .filter(checkout_request_id=checkout_request_id)
+                .first()
+            )
 
-        if not transaction:
-            return Response({'ResultCode': 0, 'ResultDesc': 'Transaction not found'})
+            if not transaction:
+                return Response({'ResultCode': 0, 'ResultDesc': 'Transaction not found'})
 
-        # Prevent duplicate updates if Safaricom retries the webhook
-        if transaction.status == 'PAID':
-            return Response({'ResultCode': 0, 'ResultDesc': 'Already processed'})
+            # Prevent duplicate updates if Safaricom retries the webhook
+            if transaction.status == 'PAID':
+                return Response({'ResultCode': 0, 'ResultDesc': 'Already processed'})
 
-        if result_code == 0:
-            items = stk_callback.get('CallbackMetadata', {}).get('Item', [])
-            metadata = {item.get('Name'): item.get('Value') for item in items}
-            paid_amount = metadata.get('Amount')
-            expected_amount = Decimal(max(1, int(transaction.amount)))
+            if result_code == 0:
+                items = stk_callback.get('CallbackMetadata', {}).get('Item', [])
+                metadata = {item.get('Name'): item.get('Value') for item in items}
+                paid_amount = metadata.get('Amount')
+                expected_amount = Decimal(max(1, int(transaction.amount)))
 
-            try:
-                paid_decimal = Decimal(str(paid_amount)) if paid_amount is not None else None
-            except InvalidOperation:
-                paid_decimal = None
+                try:
+                    paid_decimal = Decimal(str(paid_amount)) if paid_amount is not None else None
+                except InvalidOperation:
+                    paid_decimal = None
 
-            if paid_decimal is None or paid_decimal < expected_amount:
-                transaction.status = 'FAILED'
-                transaction.result_desc = (
-                    f'Amount mismatch: expected Ksh {expected_amount}, received {paid_amount}.'
-                )
-                transaction.save()
-            else:
-                transaction.status = 'PAID'
-                transaction.mpesa_receipt_number = metadata.get('MpesaReceiptNumber')
-                transaction.result_desc = result_desc
-                if transaction.channel == 'PASS':
-                    transaction.payout_status = 'NOT_REQUIRED'
-                transaction.save()
-
-                if transaction.channel == 'PASS':
-                    target_user = transaction.buyer or transaction.seller
-                    profile, _ = SellerProfile.objects.get_or_create(user=target_user)
-                    profile.activate_semester_pass()
+                if paid_decimal is None or paid_decimal < expected_amount:
+                    transaction.status = 'FAILED'
+                    transaction.result_desc = (
+                        f'Amount mismatch: expected Ksh {expected_amount}, received {paid_amount}.'
+                    )
+                    transaction.save()
                 else:
-                    sold_ids = set(transaction.items.values_list('id', flat=True))
-                    if transaction.product_id:
-                        sold_ids.add(transaction.product_id)
+                    transaction.status = 'PAID'
+                    transaction.mpesa_receipt_number = metadata.get('MpesaReceiptNumber')
+                    transaction.result_desc = result_desc
+                    if transaction.channel == 'PASS':
+                        transaction.payout_status = 'NOT_REQUIRED'
+                    transaction.save()
 
-                    if sold_ids:
-                        Product.objects.filter(id__in=sold_ids).update(is_sold=True)
-                        CartItem.objects.filter(product_id__in=sold_ids).delete()
-        else:
-            transaction.status = 'FAILED'
-            transaction.result_desc = result_desc
-            transaction.save()
+                    if transaction.channel == 'PASS':
+                        target_user = transaction.buyer or transaction.seller
+                        profile, _ = SellerProfile.objects.get_or_create(user=target_user)
+                        profile.activate_semester_pass()
+                    else:
+                        sold_ids = set(transaction.items.values_list('id', flat=True))
+                        if transaction.product_id:
+                            sold_ids.add(transaction.product_id)
+
+                        if sold_ids:
+                            Product.objects.filter(id__in=sold_ids).update(is_sold=True)
+                            CartItem.objects.filter(product_id__in=sold_ids).delete()
+            else:
+                transaction.status = 'FAILED'
+                transaction.result_desc = result_desc
+                transaction.save()
 
         return Response({'ResultCode': 0, 'ResultDesc': 'Accepted'})
 
