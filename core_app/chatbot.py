@@ -322,7 +322,7 @@ class CampusBotAPIView(APIView):
             if not phone:
                 return Response({
                     'reply': (
-                        f"You are currently on the **Free Plan** ({quota['active_listings']} of {quota['free_limit']} free active listings used). "
+                        f"You are currently on the **Free Plan** ({quota['listings_used']} of {quota['free_limit']} free listings used). "
                         f"Your **Semester Pass (Ksh {quota['pass_price']} for 4 months)** unlocks unlimited listings!\n\n"
                         "Reply with your Safaricom M-Pesa number (e.g. `0712345678`) and I'll send the **Ksh 150 STK Push** straight to your phone."
                     ),

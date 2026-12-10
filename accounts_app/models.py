@@ -11,13 +11,14 @@ SEMESTER_PASS_DAYS = 120  # 4 months (1 university semester)
 
 class SellerProfile(models.Model):
     """
-    Tracks a student's seller tier and 4-month Semester Pass expiration.
+    Tracks a student's free-tier listings used and 4-month Semester Pass expiration.
     """
     user = models.OneToOneField(
         User,
         on_delete=models.CASCADE,
         related_name='seller_profile',
     )
+    total_listings_created = models.PositiveIntegerField(default=0)
     pass_expires_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -38,20 +39,44 @@ class SellerProfile(models.Model):
         return f"{self.user.username} ({state})"
 
 
+def _sync_profile_listing_count(user):
+    profile, _ = SellerProfile.objects.get_or_create(user=user)
+    db_total = user.products.count()
+    if db_total > profile.total_listings_created:
+        profile.total_listings_created = db_total
+        profile.save(update_fields=['total_listings_created', 'updated_at'])
+    return profile
+
+
+def record_listing_created(user):
+    """
+    Increments lifetime listings created so marking items sold or deleting them
+    does not reset the 2-free-listings quota.
+    """
+    profile, _ = SellerProfile.objects.get_or_create(user=user)
+    db_total = user.products.count()
+    profile.total_listings_created = max(profile.total_listings_created + 1, db_total)
+    profile.save(update_fields=['total_listings_created', 'updated_at'])
+    return profile
+
+
 def get_seller_quota_status(user):
     """
     Computes live listing quota and Semester Pass state for any authenticated user.
+    Counts total listings posted (including sold and deleted items).
     """
-    profile, _ = SellerProfile.objects.get_or_create(user=user)
+    profile = _sync_profile_listing_count(user)
+    listings_used = profile.total_listings_created
     active_count = user.products.filter(is_sold=False).count()
     has_pass = profile.has_active_pass
     is_exempt = bool(user.is_staff)
-    can_post = is_exempt or has_pass or active_count < FREE_LISTING_LIMIT
+    can_post = is_exempt or has_pass or listings_used < FREE_LISTING_LIMIT
 
     return {
+        'listings_used': listings_used,
         'active_listings': active_count,
         'free_limit': FREE_LISTING_LIMIT,
-        'remaining_free': max(0, FREE_LISTING_LIMIT - active_count),
+        'remaining_free': max(0, FREE_LISTING_LIMIT - listings_used),
         'has_semester_pass': has_pass,
         'pass_expires_at': profile.pass_expires_at,
         'is_exempt': is_exempt,

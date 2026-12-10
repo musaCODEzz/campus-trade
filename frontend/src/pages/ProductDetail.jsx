@@ -443,8 +443,8 @@ export default function ProductDetail() {
                   </div>
                   <p className="small mb-2" style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
                     {product.is_sold
-                      ? 'This item is hidden from the Marketplace and no longer counts against your 2 free slots.'
-                      : 'Once you meet the buyer and settle in person, mark this item sold to free up a listing slot.'}
+                      ? 'This item is marked as Sold and hidden from buyers on the Marketplace.'
+                      : 'Once you meet the buyer and settle in person, mark this item as sold so buyers know it is taken.'}
                   </p>
                   <button
                     type="button"

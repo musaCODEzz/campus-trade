@@ -111,7 +111,7 @@ export default function AddProduct() {
         <>
           <span>
             <i className="bi bi-tag me-2" style={{ color: '#16a34a' }}></i>
-            <strong>Free Plan:</strong> {quota.active_listings} of {quota.free_limit} free active listings used
+            <strong>Free Plan:</strong> {quota.listings_used ?? quota.active_listings} of {quota.free_limit} free listings used
           </span>
           <span className="fw-semibold" style={{ color: '#0f172a' }}>
             3rd+ item: Ksh 150 / semester
