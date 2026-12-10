@@ -2,10 +2,12 @@ import { useState, useEffect, useRef } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { authService } from '../services/api';
 import { useCart } from '../context/useCart';
+import { useTheme } from '../context/useTheme';
 
 export default function Navbar({ user, setUser }) {
   const navigate = useNavigate();
   const { count: cartCount, openDrawer } = useCart();
+  const { theme, toggleTheme } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef(null);
@@ -49,16 +51,28 @@ export default function Navbar({ user, setUser }) {
           CampusTrade<span>.</span>
         </Link>
 
-        {/* Mobile Toggle */}
-        <button
-          className="navbar-toggler border-secondary"
-          type="button"
-          aria-expanded={isOpen}
-          aria-label="Toggle navigation"
-          onClick={() => setIsOpen((prev) => !prev)}
-        >
-          <span className="navbar-toggler-icon"></span>
-        </button>
+        {/* Mobile Controls (Theme + Hamburger) */}
+        <div className="d-flex d-lg-none align-items-center gap-2">
+          <button
+            type="button"
+            className="ct-theme-toggle"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-pressed={theme === 'dark'}
+            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            <i className={`bi ${theme === 'dark' ? 'bi-sun-fill' : 'bi-moon-stars-fill'}`} aria-hidden="true"></i>
+          </button>
+          <button
+            className="navbar-toggler border-secondary"
+            type="button"
+            aria-expanded={isOpen}
+            aria-label="Toggle navigation"
+            onClick={() => setIsOpen((prev) => !prev)}
+          >
+            <span className="navbar-toggler-icon"></span>
+          </button>
+        </div>
 
         {/* Navigation Links */}
         <div className={`collapse navbar-collapse ${isOpen ? 'show' : ''}`} id="navMenu">
@@ -68,6 +82,13 @@ export default function Navbar({ user, setUser }) {
                 Marketplace
               </NavLink>
             </li>
+            {user && (
+              <li className="nav-item">
+                <NavLink to="/my-listings" className="nav-link nav-link-custom" onClick={closeMenus}>
+                  My Listings
+                </NavLink>
+              </li>
+            )}
             <li className="nav-item">
               <NavLink to="/about" className="nav-link nav-link-custom" onClick={closeMenus}>
                 About
@@ -82,6 +103,17 @@ export default function Navbar({ user, setUser }) {
 
           {/* Right Action Area */}
           <div className="d-flex flex-column flex-lg-row align-items-lg-center gap-2 gap-lg-3">
+            <button
+              type="button"
+              className="ct-theme-toggle d-none d-lg-inline-flex"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-pressed={theme === 'dark'}
+              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              <i className={`bi ${theme === 'dark' ? 'bi-sun-fill' : 'bi-moon-stars-fill'}`} aria-hidden="true"></i>
+            </button>
+
             {user ? (
               <>
                 <button
@@ -155,6 +187,15 @@ export default function Navbar({ user, setUser }) {
                           Admin Dashboard
                         </Link>
                       )}
+
+                      <Link
+                        to="/my-listings"
+                        className="nav-dropdown-item"
+                        onClick={closeMenus}
+                      >
+                        <i className="bi bi-box-seam" style={{ color: 'var(--accent-lime)' }}></i>
+                        My Listings &amp; Plan
+                      </Link>
 
                       <Link
                         to="/products/add"

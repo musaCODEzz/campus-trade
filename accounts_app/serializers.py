@@ -29,10 +29,13 @@ class RegisterSerializer(serializers.ModelSerializer):
         fields = ['id', 'username', 'email', 'password']
 
     def validate_email(self, value):
-        """Ensure email is unique across accounts."""
-        if User.objects.filter(email=value).exists():
+        """Normalize email to lowercase and enforce case-insensitive uniqueness."""
+        normalized = value.strip().lower()
+        if not normalized:
+            raise serializers.ValidationError("A valid email address is required.")
+        if User.objects.filter(email__iexact=normalized).exists():
             raise serializers.ValidationError("An account with this email already exists.")
-        return value
+        return normalized
 
     def create(self, validated_data):
         """
@@ -41,7 +44,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         """
         user = User.objects.create_user(
             username=validated_data['username'],
-            email=validated_data.get('email', ''),
+            email=validated_data.get('email', '').strip().lower(),
             password=validated_data['password']
         )
         return user

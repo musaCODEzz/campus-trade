@@ -2,18 +2,21 @@ import { Link } from 'react-router-dom';
 
 const CATEGORIES = [
   {
+    code: 'textbooks',
     icon: 'bi-book',
     title: 'Textbooks & Course Notes',
     description:
       'Pass on your semester textbooks, past papers, and revision notes to fellow students at fair prices.',
   },
   {
+    code: 'electronics',
     icon: 'bi-laptop',
     title: 'Laptops & Engineering Gear',
     description:
       'Used laptops, scientific calculators, and lab equipment tested face-to-face before you pay.',
   },
   {
+    code: 'hostel',
     icon: 'bi-lamp',
     title: 'Hostel & Room Essentials',
     description:
@@ -83,7 +86,7 @@ export default function Home() {
       <div className="row g-4 pt-2">
         {CATEGORIES.map((item) => (
           <div key={item.title} className="col-md-4">
-            <Link to="/products" className="feature-card">
+            <Link to={`/products?category=${item.code}`} className="feature-card">
               <div>
                 <div className="mb-3" style={{ color: 'var(--accent-lime)', fontSize: '1.5rem' }}>
                   <i className={`bi ${item.icon}`}></i>

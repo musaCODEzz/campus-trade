@@ -39,6 +39,30 @@ class SellerProfile(models.Model):
         return f"{self.user.username} ({state})"
 
 
+class PasswordResetCode(models.Model):
+    """
+    Stores hashed 6-digit password reset OTP codes for regular student accounts only.
+    Admin and staff accounts are never eligible for public password resets.
+    """
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='password_reset_codes',
+    )
+    code_hash = models.CharField(max_length=128)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    used = models.BooleanField(default=False)
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def is_expired(self):
+        return timezone.now() > self.expires_at
+
+    def __str__(self):
+        return f"Reset code for {self.user.username} (used={self.used})"
+
+
 def _sync_profile_listing_count(user):
     profile, _ = SellerProfile.objects.get_or_create(user=user)
     db_total = user.products.count()

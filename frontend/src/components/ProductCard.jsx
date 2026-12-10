@@ -31,10 +31,9 @@ export default function ProductCard({ product }) {
     <div className="dark-card p-0 overflow-hidden">
       {/* Product Cover Image */}
       <div
-        className="position-relative"
+        className="position-relative ct-surface-muted"
         style={{
           height: '190px',
-          backgroundColor: '#f1f5f9',
           borderBottom: '1px solid var(--border-color)',
         }}
       >
@@ -90,10 +89,10 @@ export default function ProductCard({ product }) {
               {getCategoryLabel(product.category)}
             </span>
             <span
+              className="ct-surface-muted"
               style={{
                 fontSize: '0.75rem',
                 color: 'var(--text-secondary)',
-                background: '#f1f5f9',
                 padding: '3px 8px',
                 borderRadius: '4px',
               }}

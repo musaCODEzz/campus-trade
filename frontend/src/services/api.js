@@ -81,6 +81,22 @@ export const authService = {
     return res.data;
   },
 
+  // Request a 6-digit password reset code (student accounts only)
+  requestPasswordReset: async (email) => {
+    const res = await api.post('/auth/password-reset/request/', { email });
+    return res.data;
+  },
+
+  // Confirm 6-digit reset code & set new password
+  confirmPasswordReset: async (email, code, newPassword) => {
+    const res = await api.post('/auth/password-reset/confirm/', {
+      email,
+      code,
+      new_password: newPassword,
+    });
+    return res.data;
+  },
+
   // Register a new student account
   register: async (username, email, password) => {
     const res = await api.post('/auth/register/', { username, email, password });
@@ -107,9 +123,16 @@ export const authService = {
 
 // ─── Products Service ───
 export const productService = {
-  // GET /api/products/ (supports ?search= and ?category=)
+  // GET /api/products/ (supports ?search=, ?category=, ?ordering=, ?page=)
   getProducts: async (params = {}) => {
     const res = await api.get('/products/', { params });
+    return res.data;
+  },
+
+  // GET /api/products/mine/
+  getMyProducts: async (status = '') => {
+    const params = status ? { status } : {};
+    const res = await api.get('/products/mine/', { params });
     return res.data;
   },
 

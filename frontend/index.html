@@ -2,9 +2,27 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      (function () {
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        var stored = null;
+        try {
+          stored = localStorage.getItem('color-scheme');
+        } catch (e) {}
+        if (stored === 'light' || stored === 'dark') {
+          meta.content = stored;
+          document.documentElement.setAttribute('data-bs-theme', stored);
+        } else {
+          var sysDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          document.documentElement.setAttribute('data-bs-theme', sysDark ? 'dark' : 'light');
+        }
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <title>CampusTrade — Student Marketplace</title>
   </head>
   <body>
     <div id="root"></div>

@@ -99,6 +99,7 @@ export default function ProductDetail() {
 
   const currentUser = authService.getCurrentUser();
   const isOwner = Boolean(currentUser && currentUser.username === product.seller);
+  const canManage = isOwner || Boolean(currentUser?.is_staff);
   const inCart = isInCart(product.id);
   const images = product.images || [];
   const activeImage = images[activeImgIndex]?.image;
@@ -160,7 +161,7 @@ export default function ProductDetail() {
               <div
                 style={{
                   height: '380px',
-                  backgroundColor: '#f1f5f9',
+                  backgroundColor: 'var(--surface-muted)',
                   borderRadius: '8px',
                   border: '1px solid var(--border-color)',
                   overflow: 'hidden',
@@ -198,7 +199,7 @@ export default function ProductDetail() {
                         overflow: 'hidden',
                         border: idx === activeImgIndex ? '2px solid var(--accent-lime)' : '1px solid var(--border-color)',
                         cursor: 'pointer',
-                        background: '#ffffff',
+                        background: 'var(--card-bg)',
                       }}
                     >
                       <img
@@ -228,7 +229,7 @@ export default function ProductDetail() {
                 style={{
                   fontSize: '0.78rem',
                   color: 'var(--text-secondary)',
-                  background: '#f1f5f9',
+                  background: 'var(--surface-muted)',
                   border: '1px solid var(--border-color)',
                   padding: '3px 10px',
                   borderRadius: '4px',
@@ -413,18 +414,18 @@ export default function ProductDetail() {
                 {addingToCart
                   ? 'Adding...'
                   : inCart
-                    ? 'In Your Cart — Open Checkout'
+                    ? 'In Your Cart — View Cart'
                     : 'Add to Campus Cart'}
               </button>
             )}
 
-            {isOwner ? (
+            {canManage ? (
               <div className="d-flex flex-column gap-2">
                 <div
                   className="p-3 rounded mb-1"
                   style={{
-                    background: product.is_sold ? '#f1f5f9' : '#f0fdf4',
-                    border: `1px solid ${product.is_sold ? 'var(--border-color)' : '#bbf7d0'}`,
+                    background: product.is_sold ? 'var(--surface-muted)' : 'var(--soft-green-bg)',
+                    border: `1px solid ${product.is_sold ? 'var(--border-color)' : 'var(--soft-green-border)'}`,
                   }}
                 >
                   <div className="d-flex align-items-center justify-content-between mb-2">
@@ -434,8 +435,9 @@ export default function ProductDetail() {
                     <span
                       className="badge"
                       style={{
-                        backgroundColor: product.is_sold ? '#e2e8f0' : '#dcfce7',
-                        color: product.is_sold ? '#334155' : '#166534',
+                        backgroundColor: product.is_sold ? 'var(--surface-muted)' : 'var(--soft-green-bg)',
+                        border: `1px solid ${product.is_sold ? 'var(--border-color)' : 'var(--soft-green-border)'}`,
+                        color: product.is_sold ? 'var(--text-secondary)' : 'var(--soft-green-text)',
                       }}
                     >
                       {product.is_sold ? 'Sold' : 'Active'}
@@ -479,9 +481,12 @@ export default function ProductDetail() {
                 ) : (
                   <div
                     className="p-3 rounded mt-1"
-                    style={{ background: '#fef2f2', border: '1px solid #fecaca' }}
+                    style={{
+                      background: 'rgba(239, 68, 68, 0.1)',
+                      border: '1px solid rgba(239, 68, 68, 0.35)',
+                    }}
                   >
-                    <p className="small fw-semibold mb-2" style={{ color: '#991b1b' }}>
+                    <p className="small fw-semibold mb-2 text-danger">
                       Delete this listing permanently?
                     </p>
                     {deleteError && <p className="small text-danger mb-2">{deleteError}</p>}
@@ -505,6 +510,27 @@ export default function ProductDetail() {
                     </div>
                   </div>
                 )}
+              </div>
+            ) : product.is_sold ? (
+              <div
+                className="p-3 rounded text-center"
+                style={{
+                  background: 'var(--surface-muted)',
+                  border: '1px solid var(--border-color)',
+                }}
+              >
+                <span
+                  className="badge mb-2"
+                  style={{
+                    backgroundColor: 'var(--border-color)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  Sold Out
+                </span>
+                <p className="small mb-0" style={{ color: 'var(--text-secondary)' }}>
+                  This item has been sold and is no longer available on campus.
+                </p>
               </div>
             ) : (
               <a

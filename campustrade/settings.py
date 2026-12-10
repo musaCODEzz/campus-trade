@@ -8,6 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 import os
 
+from django.core.exceptions import ImproperlyConfigured
 import dj_database_url
 from dotenv import load_dotenv
 
@@ -28,6 +29,9 @@ SECRET_KEY = os.getenv(
 )
 
 DEBUG = os.getenv('DEBUG', 'True').lower() in ('1', 'true', 'yes')
+
+if not DEBUG and SECRET_KEY.startswith('django-insecure-'):
+    raise ImproperlyConfigured('SECRET_KEY environment variable must be set when DEBUG=False.')
 
 ALLOWED_HOSTS = env_list(
     'ALLOWED_HOSTS',
@@ -155,6 +159,10 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 
 # Email
+DEFAULT_FROM_EMAIL = os.getenv(
+    'DEFAULT_FROM_EMAIL',
+    os.getenv('EMAIL_HOST_USER', 'noreply@campustrade.ke'),
+)
 if DEBUG:
     MAILERS = {
         'default': {
@@ -170,6 +178,7 @@ else:
             'USE_TLS': True,
             'USERNAME': os.getenv('EMAIL_HOST_USER', ''),
             'PASSWORD': os.getenv('EMAIL_HOST_PASSWORD', ''),
+            'TIMEOUT': 10,
         },
     }
 

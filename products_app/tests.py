@@ -7,6 +7,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from rest_framework.test import APITestCase
 
+from accounts_app.models import get_seller_quota_status
 from payments_app.models import MpesaTransaction
 from .models import CartItem, Product
 
@@ -174,3 +175,78 @@ class CartAndMultiItemCheckoutTests(APITestCase):
         self.assertTrue(self.p1.is_sold)
         self.assertTrue(self.p2.is_sold)
         self.assertEqual(CartItem.objects.filter(user=self.buyer).count(), 0)
+
+
+class ProductSecurityAndMineTests(APITestCase):
+    def setUp(self):
+        self.seller = User.objects.create_user(username='mine_seller', password='password123')
+        self.other = User.objects.create_user(username='mine_other', password='password123')
+
+    def test_rejects_corrupt_image_without_consuming_listing_quota(self):
+        self.client.force_authenticate(user=self.seller)
+        bad_file = SimpleUploadedFile('not_an_image.jpg', b'not-valid-image-bytes', content_type='image/jpeg')
+        res = self.client.post(
+            '/api/products/',
+            {
+                'title': 'Corrupt Photo Listing',
+                'description': 'Should fail validation cleanly',
+                'price': '1500.00',
+                'category': 'electronics',
+                'condition': 'good',
+                'images': [bad_file],
+            },
+            format='multipart',
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('images', res.data)
+        self.assertEqual(Product.objects.count(), 0)
+        self.assertEqual(get_seller_quota_status(self.seller)['listings_used'], 0)
+
+    def test_my_products_endpoint_includes_active_sold_and_quota(self):
+        Product.objects.create(
+            title='Active Lab Coat',
+            description='Size M',
+            price='1100.00',
+            category='other',
+            condition='like_new',
+            seller=self.seller,
+            is_sold=False,
+        )
+        Product.objects.create(
+            title='Sold Textbook',
+            description='Discrete Math',
+            price='900.00',
+            category='textbooks',
+            condition='good',
+            seller=self.seller,
+            is_sold=True,
+        )
+        Product.objects.create(
+            title='Other Seller Lamp',
+            description='Should not appear',
+            price='800.00',
+            category='hostel',
+            condition='fair',
+            seller=self.other,
+            is_sold=False,
+        )
+
+        self.client.force_authenticate(user=self.seller)
+        res = self.client.get('/api/products/mine/')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data['counts']['total'], 2)
+        self.assertEqual(res.data['counts']['active'], 1)
+        self.assertEqual(res.data['counts']['sold'], 1)
+        self.assertEqual(len(res.data['products']), 2)
+        self.assertIn('quota', res.data)
+
+        sold_only = self.client.get('/api/products/mine/?status=sold')
+        self.assertEqual(sold_only.status_code, 200)
+        self.assertEqual(len(sold_only.data['products']), 1)
+        self.assertTrue(sold_only.data['products'][0]['is_sold'])
+
+    def test_legacy_mvt_routes_removed_and_api_root_json(self):
+        self.assertEqual(self.client.get('/products/add/').status_code, 404)
+        root_res = self.client.get('/')
+        self.assertEqual(root_res.status_code, 200)
+        self.assertEqual(root_res.json()['service'], 'CampusTrade REST API')

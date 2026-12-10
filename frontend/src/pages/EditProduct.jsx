@@ -21,7 +21,10 @@ export default function EditProduct() {
       try {
         const data = await productService.getProduct(id);
         const currentUser = authService.getCurrentUser();
-        if (!currentUser || currentUser.username !== data.seller) {
+        const canEdit = Boolean(
+          currentUser && (currentUser.username === data.seller || currentUser.is_staff)
+        );
+        if (!canEdit) {
           setError('You can only edit your own listings.');
         } else {
           setProduct(data);

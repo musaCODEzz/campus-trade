@@ -93,12 +93,19 @@ export default function ProductForm({
     try {
       await onSubmit(formData);
     } catch (err) {
-      if (err.response?.data) {
-        const firstKey = Object.keys(err.response.data)[0];
-        const msg = err.response.data[firstKey];
-        setError(`${firstKey.toUpperCase()}: ${Array.isArray(msg) ? msg[0] : msg}`);
+      const respData = err.response?.data;
+      if (respData && typeof respData === 'object' && !Array.isArray(respData)) {
+        if (respData.error) {
+          setError(respData.error);
+        } else {
+          const firstKey = Object.keys(respData)[0];
+          const msg = firstKey ? respData[firstKey] : null;
+          setError(
+            msg ? `${firstKey.toUpperCase()}: ${Array.isArray(msg) ? msg[0] : msg}` : 'Could not save listing.'
+          );
+        }
       } else {
-        setError('Could not save listing. Please make sure Django is running on port 8000.');
+        setError('Could not save listing right now. Please try again in a moment.');
       }
     } finally {
       setLoading(false);
@@ -139,8 +146,10 @@ export default function ProductForm({
 
         <form onSubmit={handleSubmit}>
           <div className="mb-3">
-            <label className="form-label-dark">Item Title</label>
+            <label htmlFor="product-title" className="form-label-dark">Item Title</label>
             <input
+              id="product-title"
+              name="title"
               type="text"
               required
               className="form-control-dark"
@@ -152,8 +161,10 @@ export default function ProductForm({
 
           <div className="row g-3 mb-3">
             <div className="col-md-6">
-              <label className="form-label-dark">Category</label>
+              <label htmlFor="product-category" className="form-label-dark">Category</label>
               <select
+                id="product-category"
+                name="category"
                 className="form-control-dark"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
@@ -168,8 +179,10 @@ export default function ProductForm({
             </div>
 
             <div className="col-md-6">
-              <label className="form-label-dark">Condition</label>
+              <label htmlFor="product-condition" className="form-label-dark">Condition</label>
               <select
+                id="product-condition"
+                name="condition"
                 className="form-control-dark"
                 value={condition}
                 onChange={(e) => setCondition(e.target.value)}
@@ -185,8 +198,10 @@ export default function ProductForm({
           </div>
 
           <div className="mb-3">
-            <label className="form-label-dark">Price (Ksh)</label>
+            <label htmlFor="product-price" className="form-label-dark">Price (Ksh)</label>
             <input
+              id="product-price"
+              name="price"
               type="number"
               required
               step="0.01"
@@ -195,12 +210,15 @@ export default function ProductForm({
               placeholder="e.g. 2500"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
+              onWheel={(e) => e.currentTarget.blur()}
             />
           </div>
 
           <div className="mb-3">
-            <label className="form-label-dark">Description</label>
+            <label htmlFor="product-description" className="form-label-dark">Description</label>
             <textarea
+              id="product-description"
+              name="description"
               required
               rows={4}
               className="form-control-dark"
@@ -212,11 +230,13 @@ export default function ProductForm({
 
           {/* Product Photos Upload */}
           <div className="mb-4">
-            <label className="form-label-dark">
+            <label htmlFor="product-photos" className="form-label-dark">
               <i className="bi bi-images me-2" style={{ color: 'var(--accent-lime)' }}></i>
               Product Photos (You can select multiple)
             </label>
             <input
+              id="product-photos"
+              name="images"
               type="file"
               multiple
               accept="image/*"

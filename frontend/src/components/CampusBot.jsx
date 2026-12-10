@@ -318,8 +318,8 @@ export default function CampusBot({ user }) {
                                 <Link
                                   to={`/products/${prod.id}`}
                                   onClick={() => setOpen(false)}
-                                  className="fw-semibold d-block text-truncate text-dark"
-                                  style={{ fontSize: '0.82rem' }}
+                                  className="fw-semibold d-block text-truncate"
+                                  style={{ color: 'var(--text-primary)', fontSize: '0.82rem' }}
                                 >
                                   {prod.title}
                                 </Link>
