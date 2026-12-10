@@ -1046,7 +1046,7 @@ export default function AdminDashboard() {
                           </span>
                         ) : (
                           <span className="small text-secondary">
-                            Free ({u.active_listings ?? 0}/2)
+                            Free ({u.listings_used ?? u.active_listings ?? 0}/2)
                           </span>
                         )}
                       </td>

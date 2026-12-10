@@ -74,6 +74,7 @@ class AdminDashboardAPIView(APIView):
                 'is_active': u.is_active,
                 'date_joined': u.date_joined,
                 'listing_count': u.listing_count,
+                'listings_used': quota['listings_used'],
                 'active_listings': quota['active_listings'],
                 'plan': plan,
                 'has_semester_pass': quota['has_semester_pass'],

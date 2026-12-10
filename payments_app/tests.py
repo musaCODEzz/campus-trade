@@ -184,6 +184,7 @@ class MpesaIntegrationTests(APITestCase):
         self.client.force_authenticate(user=student)
 
         # Items 1 & 2 succeed on Free Tier
+        created_ids = []
         for idx in (1, 2):
             r = self.client.post(
                 '/api/products/',
@@ -196,8 +197,23 @@ class MpesaIntegrationTests(APITestCase):
                 },
             )
             self.assertEqual(r.status_code, 201)
+            created_ids.append(r.data['id'])
 
-        # Item 3 blocked with 402 QUOTA_EXCEEDED
+        # Marking items as Sold or deleting them does NOT reset the 2-free limit
+        self.assertEqual(
+            self.client.patch(f'/api/products/{created_ids[0]}/', {'is_sold': True}).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.delete(f'/api/products/{created_ids[1]}/').status_code,
+            204,
+        )
+        me_res = self.client.get('/api/auth/user/')
+        self.assertEqual(me_res.data['quota']['listings_used'], 2)
+        self.assertEqual(me_res.data['quota']['remaining_free'], 0)
+        self.assertTrue(me_res.data['quota']['requires_pass'])
+
+        # Item 3 blocked with 402 QUOTA_EXCEEDED even after selling & deleting prior items
         blocked = self.client.post(
             '/api/products/',
             {

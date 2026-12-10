@@ -1,7 +1,7 @@
 from rest_framework import generics, permissions, filters, status
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
-from accounts_app.models import get_seller_quota_status
+from accounts_app.models import get_seller_quota_status, record_listing_created
 from .models import Product, ProductImage
 from .serializers import ProductSerializer
 from .permissions import IsSellerOrReadOnly
@@ -41,7 +41,7 @@ class ProductListCreateView(generics.ListCreateAPIView):
                 {
                     'code': 'QUOTA_EXCEEDED',
                     'error': (
-                        f"Free limit reached ({quota['active_listings']}/{quota['free_limit']} active listings). "
+                        f"Free limit reached ({quota['listings_used']}/{quota['free_limit']} free listings used). "
                         f"Activate your Semester Pass (Ksh {quota['pass_price']} for 4 months) via M-Pesa to post more items."
                     ),
                     'quota': quota,
@@ -52,6 +52,7 @@ class ProductListCreateView(generics.ListCreateAPIView):
 
     def perform_create(self, serializer):
         product = serializer.save(seller=self.request.user)
+        record_listing_created(self.request.user)
         for image_file in self.request.FILES.getlist('images'):
             ProductImage.objects.create(product=product, image=image_file)
 

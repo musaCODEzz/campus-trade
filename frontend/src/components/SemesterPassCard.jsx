@@ -79,7 +79,7 @@ export default function SemesterPassCard({ quota, onPassActivated }) {
             style={{ backgroundColor: '#fef3c7', color: '#92400e', fontSize: '0.78rem' }}
           >
             <i className="bi bi-lock-fill me-1"></i>
-            Free Tier Limit Reached ({quota?.active_listings ?? 2} / {quota?.free_limit ?? 2} active)
+            Free Tier Limit Reached ({quota?.listings_used ?? 2} / {quota?.free_limit ?? 2} used)
           </span>
           <span className="small fw-semibold" style={{ color: 'var(--text-secondary)' }}>
             1 Semester = 4 Months
@@ -90,8 +90,8 @@ export default function SemesterPassCard({ quota, onPassActivated }) {
           Activate Your Semester Pass<span style={{ color: 'var(--accent-lime)' }}>.</span>
         </h1>
         <p className="mb-4" style={{ color: 'var(--text-secondary)', fontSize: '0.94rem', lineHeight: '1.55' }}>
-          Every student gets <strong>{quota?.free_limit ?? 2} free active listings</strong>. Unlock unlimited
-          active listings for the entire 4-month semester with a one-time platform fee of{' '}
+          Every student gets <strong>{quota?.free_limit ?? 2} free listings</strong> on the Free Plan. Unlock unlimited
+          listings for the entire 4-month semester with a one-time platform fee of{' '}
           <strong>Ksh 150</strong>.
         </p>
 
@@ -207,9 +207,6 @@ export default function SemesterPassCard({ quota, onPassActivated }) {
         )}
 
         <div className="text-center mt-4 pt-3" style={{ borderTop: '1px solid var(--border-color)' }}>
-          <p className="small mb-2" style={{ color: 'var(--text-secondary)' }}>
-            Sold one of your items? Mark it as sold or delete an old listing to free up a free slot.
-          </p>
           <Link to="/products" className="small fw-semibold" style={{ color: 'var(--accent-lime)' }}>
             <i className="bi bi-arrow-left me-1"></i> Back to Marketplace
           </Link>
